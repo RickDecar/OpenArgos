@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, waitFor } from '@testing-library/react';
+import type { LayerDescriptor } from '@openargos/shared';
+import { useWorkbenchStore } from '../store/useWorkbenchStore';
+
+type MapHandler = (...args: unknown[]) => void;
+
+const mapState = vi.hoisted(() => ({
+  handlers: new Map<string, MapHandler[]>(),
+  sources: new Map<string, { setData: ReturnType<typeof vi.fn> }>(),
+  layers: new Map<string, { spec: Record<string, unknown>; beforeId?: string }>(),
+  addLayerOrder: [] as Array<{ id: string; beforeId?: string }>,
+  iconsRegistered: false,
+  resolveIcons: null as (() => void) | null,
+  setProjection: vi.fn(),
+  setLayoutProperty: vi.fn(),
+  flyTo: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock('maplibre-gl', () => {
+  class MockMap {
+    on(event: string, arg2: unknown, arg3?: unknown) {
+      const handler = (typeof arg2 === 'function' ? arg2 : arg3) as
+        MapHandler | undefined;
+      if (!handler) return;
+      const list = mapState.handlers.get(event) ?? [];
+      list.push(handler);
+      mapState.handlers.set(event, list);
+    }
+    once(event: string, handler: MapHandler) {
+      this.on(event, handler);
+    }
+    addControl() {}
+    isStyleLoaded() {
+      // Simulate MapLibre returning false while tiles / setData are busy (B8 / m4)
+      return false;
+    }
+    getSource(id: string) {
+      return mapState.sources.get(id);
+    }
+    addSource(id: string) {
+      mapState.sources.set(id, { setData: vi.fn() });
+    }
+    getLayer(id: string) {
+      if (id === 'buildings-3d') return { id: 'buildings-3d' };
+      return mapState.layers.get(id);
+    }
+    addLayer(spec: Record<string, unknown>, beforeId?: string) {
+      const id = String(spec.id);
+      mapState.layers.set(id, { spec, beforeId });
+      mapState.addLayerOrder.push({ id, beforeId });
+    }
+    setProjection(proj: unknown) {
+      mapState.setProjection(proj);
+    }
+    setLayoutProperty(layerId: string, prop: string, val: unknown) {
+      mapState.setLayoutProperty(layerId, prop, val);
+    }
+    flyTo(opts: unknown) {
+      mapState.flyTo(opts);
+    }
+    getCanvas() {
+      return { style: { cursor: '' } };
+    }
+    getCenter() {
+      return { wrap: () => ({ lng: 0, lat: 0 }) };
+    }
+    getZoom() {
+      return 4;
+    }
+    getPitch() {
+      return 0;
+    }
+    getBearing() {
+      return 0;
+    }
+    remove() {
+      mapState.remove();
+    }
+  }
+
+  class MockNavigationControl {}
+
+  return {
+    default: {
+      Map: MockMap,
+      NavigationControl: MockNavigationControl,
+    },
+  };
+});
+
+vi.mock('../features/globe/mapIcons', () => ({
+  registerTacticalIcons: vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        mapState.resolveIcons = () => {
+          mapState.iconsRegistered = true;
+          resolve();
+        };
+      }),
+  ),
+}));
+
+import { GlobeViewport } from '../features/globe/GlobeViewport';
+
+const ADSB_LAYER: LayerDescriptor = {
+  id: 'adsb-aviation',
+  name: 'ADS-B Aviation',
+  description: 'Simulated aviation',
+  category: 'aviation',
+  transport: 'stream',
+  attribution: { name: 'Demo', url: 'https://example.org', license: 'MIT' },
+  capabilities: {
+    supportsBbox: true,
+    supportsTrails: true,
+    supportsDetailFetch: true,
+    supportsDemoMode: true,
+  },
+  filters: [],
+  styleHint: { color: '#38bdf8', icon: 'plane', rotateByHeading: true },
+  health: { status: 'demo', lastUpdated: new Date().toISOString(), entityCount: 1 },
+};
+
+function emitMapEvent(event: string) {
+  const list = mapState.handlers.get(event) ?? [];
+  for (const fn of list) {
+    fn();
+  }
+}
+
+describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 / m4)', () => {
+  beforeEach(() => {
+    mapState.handlers.clear();
+    mapState.sources.clear();
+    mapState.layers.clear();
+    mapState.addLayerOrder.length = 0;
+    mapState.iconsRegistered = false;
+    mapState.resolveIcons = null;
+    mapState.setProjection.mockClear();
+    mapState.setLayoutProperty.mockClear();
+    mapState.flyTo.mockClear();
+    mapState.remove.mockClear();
+
+    useWorkbenchStore.setState({
+      projection: 'globe',
+      buildings3dEnabled: true,
+      layers: [],
+      enabledLayers: {},
+      layerFilters: {},
+      layerData: {},
+      selectedRef: null,
+      flyToRequest: null,
+    });
+  });
+
+  it('registers icons before creating dynamic symbol layers and inserts them below selected-halo-ring (R2)', async () => {
+    render(<GlobeViewport />);
+
+    // style.load fires first, then catalog arrives BEFORE icons finish loading in 'load'
+    emitMapEvent('style.load');
+    useWorkbenchStore.getState().setCatalog([ADSB_LAYER], true);
+
+    // Must NOT add symbol layer yet while icons are unregistered
+    expect(mapState.layers.has('adsb-aviation-symbols')).toBe(false);
+
+    // Fire 'load' which starts async registerTacticalIcons
+    emitMapEvent('load');
+    expect(mapState.layers.has('adsb-aviation-symbols')).toBe(false);
+
+    // Resolve icon registration -> anchor layers + dynamic symbol layer created in strict order
+    mapState.resolveIcons?.();
+
+    await waitFor(() => {
+      expect(mapState.layers.has('adsb-aviation-symbols')).toBe(true);
+    });
+
+    expect(mapState.iconsRegistered).toBe(true);
+    expect(mapState.addLayerOrder).toEqual([
+      { id: 'selected-trail-line', beforeId: undefined },
+      { id: 'selected-halo-ring', beforeId: undefined },
+      { id: 'adsb-aviation-symbols', beforeId: 'selected-halo-ring' },
+    ]);
+  });
+
+  it('calls setProjection and setLayoutProperty even when map.isStyleLoaded() is false (B8 / m4)', () => {
+    render(<GlobeViewport />);
+    emitMapEvent('style.load');
+    mapState.setProjection.mockClear();
+    mapState.setLayoutProperty.mockClear();
+
+    useWorkbenchStore.getState().setProjection('mercator');
+    expect(mapState.setProjection).toHaveBeenCalledWith({ type: 'mercator' });
+
+    useWorkbenchStore.getState().setBuildings3dEnabled(false);
+    expect(mapState.setLayoutProperty).toHaveBeenCalledWith(
+      'buildings-3d',
+      'visibility',
+      'none',
+    );
+  });
+});

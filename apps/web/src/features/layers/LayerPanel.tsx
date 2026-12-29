@@ -1,0 +1,350 @@
+import {
+  AlertTriangle,
+  Building2,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Filter,
+  Globe,
+  Layers,
+  Plane,
+  RotateCcw,
+  Satellite,
+  Ship,
+} from 'lucide-react';
+import {
+  applyLayerFilters,
+  type LayerCategory,
+  type LayerDescriptor,
+} from '@openargos/shared';
+import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+
+const PRESET_VIEWS = [
+  { label: 'Europe', lon: 4.5, lat: 46.2, zoom: 4.3, pitch: 24, bearing: 0 },
+  { label: 'Madrid 3D', lon: -3.7038, lat: 40.4169, zoom: 15.6, pitch: 60, bearing: -25 },
+  { label: 'Gibraltar', lon: -5.45, lat: 36.05, zoom: 9.6, pitch: 42, bearing: 10 },
+  { label: 'London 3D', lon: -0.1219, lat: 51.5008, zoom: 15.4, pitch: 58, bearing: 20 },
+  { label: 'NYC 3D', lon: -74.012, lat: 40.708, zoom: 15.5, pitch: 62, bearing: -15 },
+];
+
+function CategoryIcon({ category, color }: { category: LayerCategory; color: string }) {
+  const props = { className: 'h-4 w-4 shrink-0', style: { color } };
+  switch (category) {
+    case 'aviation':
+      return <Plane {...props} />;
+    case 'maritime':
+      return <Ship {...props} />;
+    case 'cameras':
+      return <Camera {...props} />;
+    case 'space':
+      return <Satellite {...props} />;
+    case 'hazards':
+      return <AlertTriangle {...props} />;
+    default:
+      return <Layers {...props} />;
+  }
+}
+
+function HealthBadge({ status }: { status: LayerDescriptor['health']['status'] }) {
+  const styles: Record<LayerDescriptor['health']['status'], string> = {
+    ok: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    demo: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+    degraded: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    offline: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+  };
+  return (
+    <span
+      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${styles[status]}`}
+    >
+      {status}
+    </span>
+  );
+}
+
+/**
+ * Isolated layer card subscribed only to its own `layer.id` telemetry slice
+ * to prevent unrelated layer ticks from re-rendering sibling rows.
+ */
+function LayerRow({ layer }: { layer: LayerDescriptor }) {
+  const enabled = useWorkbenchStore((s) => s.enabledLayers[layer.id] !== false);
+  const filters = useWorkbenchStore((s) => s.layerFilters[layer.id]);
+  const collection = useWorkbenchStore((s) => s.layerData[layer.id]);
+  const toggleLayer = useWorkbenchStore((s) => s.toggleLayer);
+  const setLayerFilter = useWorkbenchStore((s) => s.setLayerFilter);
+  const resetLayerFilters = useWorkbenchStore((s) => s.resetLayerFilters);
+
+  const rawFeatures = collection?.features ?? [];
+  const visibleCount = applyLayerFilters(rawFeatures, layer.filters, filters).length;
+  const hasActiveFilters = Boolean(
+    filters &&
+    Object.values(filters).some((v) => v !== '' && v !== 'all' && v !== 0 && v !== false),
+  );
+
+  return (
+    <div
+      className={`rounded-lg border transition ${
+        enabled
+          ? 'border-slate-700/90 bg-slate-900/80'
+          : 'border-slate-800/70 bg-slate-950/60 opacity-75'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2 p-2.5">
+        <div className="flex items-start gap-2.5">
+          <div className="mt-0.5">
+            <CategoryIcon category={layer.category} color={layer.styleHint.color} />
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-100">{layer.name}</span>
+              <HealthBadge status={layer.health.status} />
+            </div>
+            <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+              {visibleCount} / {rawFeatures.length} tracked
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={`Toggle ${layer.name} layer`}
+          onClick={() => toggleLayer(layer.id)}
+          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+            enabled ? 'bg-sky-500' : 'bg-slate-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+              enabled ? 'translate-x-4.5' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Declarative Filter Controls */}
+      {enabled && layer.filters.length > 0 && (
+        <div className="space-y-2 border-t border-slate-800/80 px-2.5 py-2">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+              <Filter className="h-3 w-3" /> Filters
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                aria-label={`Reset filters for ${layer.name}`}
+                onClick={() => resetLayerFilters(layer.id)}
+                className="flex items-center gap-1 text-[10px] text-sky-400 hover:text-sky-300"
+              >
+                <RotateCcw className="h-2.5 w-2.5" /> Reset
+              </button>
+            )}
+          </div>
+
+          {layer.filters.map((f) => {
+            const val = filters?.[f.id];
+            if (f.type === 'search') {
+              return (
+                <input
+                  key={f.id}
+                  type="text"
+                  aria-label={f.label}
+                  value={typeof val === 'string' ? val : ''}
+                  onChange={(e) => setLayerFilter(layer.id, f.id, e.target.value)}
+                  placeholder={`Filter ${f.label}...`}
+                  className="w-full rounded border border-slate-700/80 bg-slate-950/90 px-2 py-1 font-mono text-[11px] text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                />
+              );
+            }
+
+            if (f.type === 'select' && f.options) {
+              return (
+                <div key={f.id} className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={`${layer.id}-${f.id}`}
+                    className="text-[11px] text-slate-400"
+                  >
+                    {f.label}
+                  </label>
+                  <select
+                    id={`${layer.id}-${f.id}`}
+                    value={typeof val === 'string' ? val : 'all'}
+                    onChange={(e) => setLayerFilter(layer.id, f.id, e.target.value)}
+                    className="rounded border border-slate-700/80 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
+                  >
+                    {f.options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            }
+
+            if (f.type === 'range') {
+              const numVal = typeof val === 'number' ? val : (f.min ?? 0);
+              return (
+                <div key={f.id} className="space-y-1">
+                  <div className="flex justify-between font-mono text-[10px] text-slate-400">
+                    <label htmlFor={`${layer.id}-${f.id}`}>{f.label}</label>
+                    <span className="text-sky-300">
+                      {numVal} {f.unit ?? ''}
+                    </span>
+                  </div>
+                  <input
+                    id={`${layer.id}-${f.id}`}
+                    type="range"
+                    min={f.min ?? 0}
+                    max={f.max ?? 100}
+                    step={f.step ?? 1}
+                    value={numVal}
+                    onChange={(e) =>
+                      setLayerFilter(layer.id, f.id, Number(e.target.value))
+                    }
+                    className="h-1.5 w-full cursor-pointer accent-sky-400"
+                  />
+                </div>
+              );
+            }
+
+            if (f.type === 'boolean') {
+              const checked = Boolean(val);
+              return (
+                <label
+                  key={f.id}
+                  className="flex cursor-pointer items-center justify-between text-[11px] text-slate-300"
+                >
+                  <span>{f.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setLayerFilter(layer.id, f.id, e.target.checked)}
+                    className="accent-sky-400"
+                  />
+                </label>
+              );
+            }
+
+            return null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Collapsible sidebar listing all dynamic OSINT layers, display toggles, and 3D waypoints. */
+export function LayerPanel() {
+  const open = useWorkbenchStore((s) => s.layerPanelOpen);
+  const setOpen = useWorkbenchStore((s) => s.setLayerPanelOpen);
+  const layers = useWorkbenchStore((s) => s.layers);
+  const projection = useWorkbenchStore((s) => s.projection);
+  const setProjection = useWorkbenchStore((s) => s.setProjection);
+  const buildings3dEnabled = useWorkbenchStore((s) => s.buildings3dEnabled);
+  const setBuildings3dEnabled = useWorkbenchStore((s) => s.setBuildings3dEnabled);
+  const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        aria-label="Expand OSINT layers panel"
+        onClick={() => setOpen(true)}
+        className="pointer-events-auto flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-medium text-slate-200 shadow-xl backdrop-blur-md transition hover:border-sky-500/50 hover:text-white"
+      >
+        <Layers className="h-4 w-4 text-sky-400" />
+        <span>Layers ({layers.length})</span>
+        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+      </button>
+    );
+  }
+
+  return (
+    <aside
+      aria-label="OSINT Layers Panel"
+      className="pointer-events-auto flex max-h-[calc(100vh-5.5rem)] w-80 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/88 shadow-2xl backdrop-blur-md"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-slate-800/80 px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-sky-400" />
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-slate-200">
+            OSINT Layers
+          </h2>
+        </div>
+        <button
+          type="button"
+          aria-label="Collapse OSINT layers panel"
+          onClick={() => setOpen(false)}
+          title="Collapse panel"
+          className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Globe Display Controls */}
+      <div className="grid grid-cols-2 gap-2 border-b border-slate-800/80 px-3.5 py-2.5">
+        <button
+          type="button"
+          aria-pressed={projection === 'globe'}
+          onClick={() => setProjection(projection === 'globe' ? 'mercator' : 'globe')}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 font-mono text-[11px] transition ${
+            projection === 'globe'
+              ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5" />
+          {projection === 'globe' ? '3D Globe' : '2D Flat'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={buildings3dEnabled}
+          onClick={() => setBuildings3dEnabled(!buildings3dEnabled)}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 font-mono text-[11px] transition ${
+            buildings3dEnabled
+              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          3D Buildings
+        </button>
+      </div>
+
+      {/* Scrollable Layer List */}
+      <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+        {layers.length === 0 ? (
+          <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-center text-xs text-slate-400">
+            Connecting to BFF telemetry hub...
+          </div>
+        ) : (
+          layers.map((layer) => <LayerRow key={layer.id} layer={layer} />)
+        )}
+      </div>
+
+      {/* Quick Tactical Waypoints */}
+      <div className="border-t border-slate-800/80 p-3">
+        <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+          <Compass className="h-3 w-3 text-sky-400" />
+          Quick Waypoints (3D Buildings)
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {PRESET_VIEWS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => requestFlyTo(preset)}
+              className="rounded border border-slate-800 bg-slate-900/90 px-2 py-1 font-mono text-[10px] text-slate-300 transition hover:border-sky-500/50 hover:text-sky-300"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}

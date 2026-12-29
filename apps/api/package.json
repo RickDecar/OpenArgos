@@ -1,0 +1,27 @@
+{
+  "name": "@openargos/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --conditions=openargos-source src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.1",
+    "@openargos/shared": "workspace:*",
+    "dotenv": "^16.5.0",
+    "hono": "^4.7.6",
+    "ws": "^8.18.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.19.3"
+  }
+}

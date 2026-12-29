@@ -57,8 +57,8 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 
 ## Roadmap
 
-- **Milestone 1 (Current):** Monorepo scaffolding, MapLibre GL JS v5 dark 3D globe + 3D buildings, Hono BFF + WebSocket hub, `DataLayerProvider` architecture, realistic `DEMO_MODE=true` telemetry (ADS-B aviation, AIS maritime, public cameras), layer controls, and entity inspector.
-- **Milestone 2:** Live public feeds (ADSB.lol / OpenSky Network, AISStream WebSocket bridge, extensible public camera aggregator) with TTL caching and graceful degradation.
+- **Milestone 1 (Completed):** Monorepo scaffolding, MapLibre GL JS v5 dark 3D globe + 3D buildings, Hono BFF + WebSocket hub, `DataLayerProvider` architecture, realistic `DEMO_MODE=true` telemetry (ADS-B aviation, AIS maritime, public cameras), layer controls, and entity inspector.
+- **Milestone 2 (Current):** Live public OSINT feeds — ADSB.lol / OpenSky Network (BBOX queries, TTL caching, 429 backoff, live trail ring-buffer), AISStream WebSocket bridge (with `ShipStaticData` enrichment and honest DEMO fallback when no key is set), extensible public camera directory (`CAMERAS_CATALOG_PATH`), SSRF-guarded BFF media proxy, and HLS.js / snapshot modal player.
 - **Milestone 3:** Sun & Shadow Chronolocation (`suncalc` + geodesic shadows) and Esri World Imagery Wayback split-screen swipe comparator.
 - **Milestone 4:** Community provider SDK & reference plugin, URL permalinks, GeoJSON/snapshot export, performance hardening, CI/CD, and v1.0.0 release.
 

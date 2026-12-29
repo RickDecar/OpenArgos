@@ -46,7 +46,13 @@ function CategoryIcon({ category, color }: { category: LayerCategory; color: str
   }
 }
 
-function HealthBadge({ status }: { status: LayerDescriptor['health']['status'] }) {
+function HealthBadge({
+  status,
+  message,
+}: {
+  status: LayerDescriptor['health']['status'];
+  message?: string;
+}) {
   const styles: Record<LayerDescriptor['health']['status'], string> = {
     ok: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     demo: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
@@ -55,6 +61,7 @@ function HealthBadge({ status }: { status: LayerDescriptor['health']['status'] }
   };
   return (
     <span
+      title={message ?? status}
       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${styles[status]}`}
     >
       {status}
@@ -97,11 +104,19 @@ function LayerRow({ layer }: { layer: LayerDescriptor }) {
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-slate-100">{layer.name}</span>
-              <HealthBadge status={layer.health.status} />
+              <HealthBadge status={layer.health.status} message={layer.health.message} />
             </div>
             <p className="mt-0.5 font-mono text-[10px] text-slate-400">
               {visibleCount} / {rawFeatures.length} tracked
             </p>
+            {layer.health.message && (
+              <p
+                className="mt-0.5 truncate text-[10px] text-slate-500"
+                title={layer.health.message}
+              >
+                {layer.health.message}
+              </p>
+            )}
           </div>
         </div>
 

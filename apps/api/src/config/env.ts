@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { boundingBoxSchema, type BoundingBox } from '@openargos/shared';
 
 const strictBooleanSchema = z.preprocess(
   (val) => {
@@ -20,6 +21,21 @@ const strictBooleanSchema = z.preprocess(
   }),
 );
 
+const optionalBboxEnvSchema = z
+  .string()
+  .optional()
+  .transform((raw): BoundingBox | undefined => {
+    if (!raw || raw.trim() === '') return undefined;
+    const parts = raw.split(',').map((s) => s.trim());
+    if (parts.length !== 4 || parts.some((s) => s === '')) {
+      throw new Error(
+        'Expected 4 comma-separated WGS84 coordinates (west,south,east,north)',
+      );
+    }
+    const nums = parts.map(Number);
+    return boundingBoxSchema.parse(nums);
+  });
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DEMO_MODE: strictBooleanSchema.default(true),
@@ -27,18 +43,35 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173,http://127.0.0.1:5173'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-  OPENSKY_USERNAME: z.string().optional(),
-  OPENSKY_PASSWORD: z.string().optional(),
+
+  // Milestone 2 live public OSINT feed configuration (all optional when DEMO_MODE=true)
+  ADSB_SOURCE: z.enum(['auto', 'opensky', 'adsblol']).default('auto'),
+  ADSB_DEFAULT_BBOX: optionalBboxEnvSchema,
+  OPENSKY_CLIENT_ID: z.string().optional(),
+  OPENSKY_CLIENT_SECRET: z.string().optional(),
   AISSTREAM_API_KEY: z.string().optional(),
+  CAMERAS_CATALOG_PATH: z.string().optional(),
 });
 
 /** Validated runtime configuration for the OpenArgos BFF server. */
 export type AppEnv = z.infer<typeof envSchema>;
 
+/** Resolves the monorepo root directory regardless of `process.cwd()`. */
+export function resolveMonorepoRoot(): string {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(currentDir, '../../../..');
+}
+
+/** Resolves a relative path against the monorepo root (or returns absolute paths untouched). */
+export function resolveFromMonorepoRoot(filePath: string): string {
+  return path.isAbsolute(filePath)
+    ? filePath
+    : path.resolve(resolveMonorepoRoot(), filePath);
+}
+
 /** Resolves the monorepo root `.env` path regardless of process working directory. */
 export function resolveRootEnvPath(): string {
-  const currentDir = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(currentDir, '../../../../.env');
+  return path.resolve(resolveMonorepoRoot(), '.env');
 }
 
 /**

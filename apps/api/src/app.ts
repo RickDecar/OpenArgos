@@ -9,7 +9,52 @@ import {
 } from '@openargos/shared';
 import { parseAllowedOrigins, type AppEnv } from './config/env.js';
 import { TtlCache } from './cache/ttl-cache.js';
+import { PublicCamerasProvider } from './providers/cameras/cameras.provider.js';
 import type { ProviderRegistry } from './providers/registry.js';
+import {
+  assertSafePublicUrl,
+  fetchPinnedHttpsMedia,
+  PayloadTooLargeError,
+  readLimitedResponseBody,
+  UnsafeUrlError,
+  UpstreamTimeoutError,
+  type SafeUrlOptions,
+} from './security/ssrf.js';
+
+/** Optional runtime dependencies injectable into `createApp` for unit testing. */
+export interface CreateAppOptions {
+  fetchFn?: typeof fetch;
+  safeUrlOptions?: SafeUrlOptions;
+  mediaMaxBytes?: number;
+  mediaTimeoutMs?: number;
+}
+
+interface CachedMedia {
+  body: Buffer;
+  contentType: string;
+  lastModified: string | null;
+}
+
+const DEFAULT_MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB cap for proxied camera snapshots
+const DEFAULT_MEDIA_TIMEOUT_MS = 8_000;
+/** Strict raster image allowlist (explicitly excludes image/svg+xml to prevent XSS on API origin). */
+const ALLOWED_SNAPSHOT_CONTENT_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+function computeDataMode(
+  requestedDemo: boolean,
+  statuses: Array<'ok' | 'degraded' | 'offline' | 'demo'>,
+): 'demo' | 'mixed' | 'live' {
+  const demoCount = statuses.filter((s) => s === 'demo').length;
+  const liveCount = statuses.filter((s) => s === 'ok' || s === 'degraded').length;
+  if (demoCount > 0 && liveCount > 0) return 'mixed';
+  if (requestedDemo || demoCount > 0) return 'demo';
+  return 'live';
+}
 
 /**
  * Parses a comma-separated `west,south,east,north` WGS84 bounding box query string.
@@ -52,14 +97,42 @@ function extractQueryFilters(
   return filters;
 }
 
+function buildMediaHeaders(
+  contentType: string,
+  refreshSeconds: number,
+  lastModified: string | null,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': contentType,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': `public, max-age=${refreshSeconds}`,
+  };
+  if (lastModified) {
+    headers['Last-Modified'] = lastModified;
+    const ms = Date.parse(lastModified);
+    if (!Number.isNaN(ms)) {
+      headers['X-Image-Updated'] = new Date(ms).toISOString();
+    }
+  }
+  return headers;
+}
+
 /**
  * Creates the Hono BFF HTTP application with CORS, TTL snapshot caching,
- * strict input validation, and provider error isolation.
+ * IP-pinned streaming SSRF-guarded camera snapshot proxying, strict input validation,
+ * and provider error isolation.
  */
-export function createApp(registry: ProviderRegistry, env: AppEnv): Hono {
+export function createApp(
+  registry: ProviderRegistry,
+  env: AppEnv,
+  options: CreateAppOptions = {},
+): Hono {
   const app = new Hono();
   const snapshotCache = new TtlCache<EntityCollection>(1000, 200);
+  const mediaCache = new TtlCache<CachedMedia>(30_000, 50);
   const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
+  const mediaMaxBytes = options.mediaMaxBytes ?? DEFAULT_MAX_MEDIA_BYTES;
+  const mediaTimeoutMs = options.mediaTimeoutMs ?? DEFAULT_MEDIA_TIMEOUT_MS;
 
   app.onError((err, c) => {
     registry.getContext().logger.error('Unhandled HTTP error', {
@@ -74,32 +147,42 @@ export function createApp(registry: ProviderRegistry, env: AppEnv): Hono {
     cors({
       origin: allowedOrigins,
       allowMethods: ['GET', 'OPTIONS'],
+      exposeHeaders: ['Last-Modified', 'X-Image-Updated'],
     }),
   );
 
   app.get('/api/health', async (c) => {
     const layers = await registry.listDescriptors();
-    const effectiveDemoMode =
-      env.DEMO_MODE || layers.some((l) => l.health.status === 'demo');
+    const dataMode = computeDataMode(
+      env.DEMO_MODE,
+      layers.map((l) => l.health.status),
+    );
+    const effectiveDemoMode = dataMode !== 'live';
     return c.json({
       status: 'ok',
       service: 'openargos-api',
       demoMode: effectiveDemoMode,
+      dataMode,
       timestamp: new Date().toISOString(),
       providers: layers.map((l) => ({
         id: l.id,
         status: l.health.status,
         entityCount: l.health.entityCount,
+        message: l.health.message,
       })),
     });
   });
 
   app.get('/api/layers', async (c) => {
     const layers = await registry.listDescriptors();
-    const effectiveDemoMode =
-      env.DEMO_MODE || layers.some((l) => l.health.status === 'demo');
+    const dataMode = computeDataMode(
+      env.DEMO_MODE,
+      layers.map((l) => l.health.status),
+    );
+    const effectiveDemoMode = dataMode !== 'live';
     return c.json({
       demoMode: effectiveDemoMode,
+      dataMode,
       layers,
     });
   });
@@ -179,6 +262,132 @@ export function createApp(registry: ProviderRegistry, env: AppEnv): Hono {
         error: err instanceof Error ? err.message : String(err),
       });
       return c.json({ error: `Upstream provider error for layer ${layerId}` }, 502);
+    }
+  });
+
+  /**
+   * IP-pinned, streaming-capped, SSRF-guarded snapshot media proxy strictly keyed by camera ID.
+   * Never accepts arbitrary user-supplied URLs; forwards authentic `Last-Modified` / `X-Capture-Timestamp`.
+   */
+  app.get('/api/layers/public-cameras/media/:cameraId', async (c) => {
+    const cameraId = c.req.param('cameraId');
+    const provider = registry.get('public-cameras');
+    if (!(provider instanceof PublicCamerasProvider)) {
+      return c.json({ error: 'Public cameras provider not registered' }, 404);
+    }
+
+    const cam = provider.getCameraNode(cameraId);
+    if (!cam) {
+      return c.json({ error: `Camera not found: ${cameraId}` }, 404);
+    }
+
+    if (cam.metadata.streamFormat !== 'snapshot' || !cam.metadata.streamUrl) {
+      return c.json(
+        { error: `Camera ${cameraId} does not expose a proxied snapshot stream` },
+        400,
+      );
+    }
+
+    const cached = mediaCache.get(cameraId);
+    if (cached) {
+      return new Response(new Uint8Array(cached.body), {
+        status: 200,
+        headers: buildMediaHeaders(
+          cached.contentType,
+          cam.metadata.refreshSeconds,
+          cached.lastModified,
+        ),
+      });
+    }
+
+    try {
+      let status: number;
+      let contentType: string;
+      let lastModified: string | null;
+      let body: Buffer;
+
+      if (options.fetchFn) {
+        const pinned = await assertSafePublicUrl(cam.metadata.streamUrl, {
+          allowHttp: false,
+          ...options.safeUrlOptions,
+        });
+        const upstream = await options.fetchFn(pinned.url.toString(), {
+          headers: { Accept: 'image/*', 'User-Agent': 'OpenArgos/0.2' },
+          redirect: 'error',
+          signal: AbortSignal.timeout(mediaTimeoutMs),
+        });
+        status = upstream.status;
+        contentType =
+          (upstream.headers.get('content-type') ?? '')
+            .split(';')[0]
+            ?.trim()
+            .toLowerCase() ?? '';
+        lastModified = upstream.headers.get('last-modified');
+        if (status >= 200 && status < 300) {
+          body = await readLimitedResponseBody(upstream, mediaMaxBytes);
+        } else {
+          body = Buffer.alloc(0);
+        }
+      } else {
+        const pinnedRes = await fetchPinnedHttpsMedia(cam.metadata.streamUrl, {
+          maxBytes: mediaMaxBytes,
+          timeoutMs: mediaTimeoutMs,
+          ...options.safeUrlOptions,
+        });
+        status = pinnedRes.status;
+        contentType = pinnedRes.contentType;
+        lastModified = pinnedRes.lastModified;
+        body = pinnedRes.body;
+      }
+
+      if (status < 200 || status >= 300) {
+        return c.json({ error: `Camera upstream returned HTTP ${status}` }, 502);
+      }
+
+      if (!contentType || !ALLOWED_SNAPSHOT_CONTENT_TYPES.has(contentType)) {
+        return c.json(
+          { error: `Unsupported or unsafe image content-type: ${contentType || 'none'}` },
+          502,
+        );
+      }
+
+      mediaCache.set(
+        cameraId,
+        { body, contentType, lastModified },
+        cam.metadata.refreshSeconds * 1000,
+      );
+
+      return new Response(new Uint8Array(body), {
+        status: 200,
+        headers: buildMediaHeaders(
+          contentType,
+          cam.metadata.refreshSeconds,
+          lastModified,
+        ),
+      });
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) {
+        registry.getContext().logger.warn('SSRF guard blocked camera media URL', {
+          cameraId,
+          error: err.message,
+        });
+        return c.json({ error: err.message }, 403);
+      }
+      if (err instanceof PayloadTooLargeError) {
+        return c.json({ error: err.message }, 502);
+      }
+      if (
+        err instanceof UpstreamTimeoutError ||
+        (err instanceof Error && err.name === 'TimeoutError')
+      ) {
+        return c.json({ error: 'Camera upstream request timed out' }, 504);
+      }
+
+      registry.getContext().logger.error('Camera media proxy fetch failed', {
+        cameraId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return c.json({ error: 'Failed to fetch camera snapshot from upstream' }, 502);
     }
   });
 

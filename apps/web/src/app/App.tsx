@@ -38,9 +38,15 @@ export function App() {
   const activeMode = useWorkbenchStore((s) => s.activeMode);
   const setActiveMode = useWorkbenchStore((s) => s.setActiveMode);
   const wsStatus = useWorkbenchStore((s) => s.wsStatus);
-  const hasDemoData = useWorkbenchStore(
-    (s) => s.demoMode || s.layers.some((layer) => layer.health.status === 'demo'),
-  );
+  const dataModeBadge = useWorkbenchStore((s) => {
+    const demoCount = s.layers.filter((l) => l.health.status === 'demo').length;
+    const liveCount = s.layers.filter(
+      (l) => l.health.status === 'ok' || l.health.status === 'degraded',
+    ).length;
+    if (demoCount > 0 && liveCount > 0) return 'mixed' as const;
+    if (s.demoMode || demoCount > 0) return 'demo' as const;
+    return 'live' as const;
+  });
 
   useEffect(() => {
     const client = new TelemetryClient();
@@ -107,7 +113,15 @@ export function App() {
 
         {/* Live Status & Clock */}
         <div className="flex items-center gap-2.5 font-mono text-[11px]">
-          {hasDemoData && (
+          {dataModeBadge === 'mixed' && (
+            <span
+              title="Live OSINT layers active alongside simulated DEMO fallback layers"
+              className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-300"
+            >
+              MIXED DATA
+            </span>
+          )}
+          {dataModeBadge === 'demo' && (
             <span
               title="Simulated telemetry active"
               className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-sky-300"

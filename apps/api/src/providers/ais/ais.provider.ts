@@ -1,5 +1,7 @@
+import WebSocket from 'ws';
 import {
   applyLayerFilters,
+  type BoundingBox,
   type DataLayerProvider,
   type EntityCollection,
   type GeoEntityFeature,
@@ -10,6 +12,7 @@ import {
   type TrailPoint,
 } from '@openargos/shared';
 import { advancePosition } from '../geo-utils.js';
+import { TrailRingBuffer } from '../trail-buffer.js';
 
 /** Maritime vessel classification categories. */
 export type VesselType = 'cargo' | 'tanker' | 'passenger' | 'fishing' | 'patrol';
@@ -26,6 +29,17 @@ export interface VesselMetadata extends Record<string, unknown> {
   lengthMeters: number;
   navStatus: string;
   simulated: boolean;
+}
+
+/** Optional configuration & test injection hooks for `AisMaritimeProvider`. */
+export interface AisProviderOptions {
+  apiKey?: string;
+  streamUrl?: string;
+  boundingBoxes?: Array<[[number, number], [number, number]]>;
+  flushIntervalMs?: number;
+  reconnectBaseMs?: number;
+  authErrorBackoffMs?: number;
+  WebSocketCtor?: typeof WebSocket;
 }
 
 interface SimVessel {
@@ -46,9 +60,29 @@ interface SimVessel {
   trail: TrailPoint[];
 }
 
+interface StaticVesselInfo {
+  vesselName?: string;
+  imo?: string;
+  vesselType?: VesselType;
+  destination?: string;
+  draughtMeters?: number;
+  lengthMeters?: number;
+}
+
 const MAX_TRAIL_POINTS = 16;
-const TICK_MS = 3000;
+const DEMO_TICK_MS = 3000;
+const LIVE_FLUSH_MS = 3000;
+const LIVE_MAX_VESSELS = 3000;
+const LIVE_STALE_MS = 30 * 60 * 1000;
+const DEFAULT_AUTH_ERROR_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes
 const KNOTS_TO_MPS = 0.514444;
+const AISSTREAM_DEFAULT_URL = 'wss://stream.aisstream.io/v0/stream';
+const DEFAULT_AIS_BBOXES: Array<[[number, number], [number, number]]> = [
+  [
+    [30, -20],
+    [62, 32],
+  ],
+];
 
 /** Clearly synthetic/fictional vessels (reserved 999000xxx MMSIs & SIM- prefixed names). */
 const INITIAL_VESSELS: Omit<SimVessel, 'trail'>[] = [
@@ -295,8 +329,39 @@ const INITIAL_VESSELS: Omit<SimVessel, 'trail'>[] = [
 ];
 
 /**
- * Normalizes a raw AISStream-like position report payload into a `GeoEntityFeature`,
- * returning `null` for malformed or out-of-range upstream frames.
+ * Parses AISStream `MetaData.time_utc` strings (e.g. `"2026-12-29 14:22:10.123 +0000 UTC"`
+ * or ISO-8601) into canonical ISO-8601 UTC format, returning `null` if invalid.
+ */
+export function parseAisUtcTimestamp(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  // Normalize Go time.String() format: "2026-12-29 14:22:10.123456 +0000 UTC"
+  const goMatch =
+    /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?)\s+\+0000\s+UTC$/i.exec(
+      trimmed,
+    );
+  const candidate = goMatch ? `${goMatch[1]}T${goMatch[2]!.slice(0, 12)}Z` : trimmed;
+  const ms = Date.parse(candidate);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
+/** Maps standard ITU AIS numeric ship-type code (0–99) into OpenArgos `VesselType`. */
+export function mapAisShipTypeCode(code: unknown): VesselType {
+  const num = typeof code === 'number' ? code : Number(code);
+  if (!Number.isFinite(num)) return 'cargo';
+  if (num === 30) return 'fishing';
+  if (num >= 50 && num <= 59) return 'patrol';
+  if (num >= 60 && num <= 69) return 'passenger';
+  if (num >= 80 && num <= 89) return 'tanker';
+  return 'cargo';
+}
+
+/**
+ * Normalizes a raw AISStream `PositionReport` payload into a `GeoEntityFeature`:
+ * - Preserves authentic `MetaData.time_utc` timestamp
+ * - Filters ITU-R M.1371 sentinel values (`Sog >= 102.3` and `Cog >= 360` -> `undefined`)
+ * - Returns `null` for malformed or out-of-range frames
  */
 export function normalizeAisPositionMessage(
   raw: unknown,
@@ -335,14 +400,25 @@ export function normalizeAisPositionMessage(
     typeof meta.ShipName === 'string' && meta.ShipName.trim()
       ? meta.ShipName.trim()
       : `MMSI ${mmsi}`;
+
+  // ITU-R M.1371: SOG 102.3 means "not available"; COG 360.0 means "not available"
   const sog =
-    typeof report.Sog === 'number' && Number.isFinite(report.Sog) && report.Sog >= 0
-      ? report.Sog
+    typeof report.Sog === 'number' &&
+    Number.isFinite(report.Sog) &&
+    report.Sog >= 0 &&
+    report.Sog < 102.3
+      ? Number(report.Sog.toFixed(1))
       : undefined;
+
   const cog =
-    typeof report.Cog === 'number' && Number.isFinite(report.Cog)
-      ? ((report.Cog % 360) + 360) % 360
+    typeof report.Cog === 'number' &&
+    Number.isFinite(report.Cog) &&
+    report.Cog >= 0 &&
+    report.Cog < 360
+      ? Number(report.Cog.toFixed(1))
       : undefined;
+
+  const timestampIso = parseAisUtcTimestamp(meta.time_utc) ?? new Date().toISOString();
 
   return {
     type: 'Feature',
@@ -356,9 +432,9 @@ export function normalizeAisPositionMessage(
       providerId,
       category: 'maritime',
       label: name,
-      timestamp: new Date().toISOString(),
-      headingDeg: cog !== undefined ? Number(cog.toFixed(1)) : undefined,
-      speedKnots: sog !== undefined ? Number(sog.toFixed(1)) : undefined,
+      timestamp: timestampIso,
+      headingDeg: cog,
+      speedKnots: sog,
       status: 'active',
       sourceAttribution: attribution,
       metadata: {
@@ -377,22 +453,69 @@ export function normalizeAisPositionMessage(
   };
 }
 
+/** Extracts static ship metadata from an AISStream `ShipStaticData` message. */
+export function parseAisStaticData(
+  raw: unknown,
+): { mmsi: string; info: StaticVesselInfo } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  const meta = record.MetaData as Record<string, unknown> | undefined;
+  const msg = record.Message as Record<string, unknown> | undefined;
+  const staticData = msg?.ShipStaticData as Record<string, unknown> | undefined;
+  if (!meta || !staticData) return null;
+
+  const mmsi = meta.MMSI !== undefined ? String(meta.MMSI).trim() : '';
+  if (!mmsi) return null;
+
+  const dim = staticData.Dimension as Record<string, unknown> | undefined;
+  const lengthMeters =
+    typeof dim?.A === 'number' && typeof dim?.B === 'number' ? dim.A + dim.B : undefined;
+
+  return {
+    mmsi,
+    info: {
+      vesselName:
+        typeof staticData.Name === 'string' && staticData.Name.trim()
+          ? staticData.Name.trim()
+          : undefined,
+      imo:
+        typeof staticData.ImoNumber === 'number' && staticData.ImoNumber > 0
+          ? String(staticData.ImoNumber)
+          : undefined,
+      vesselType: mapAisShipTypeCode(staticData.Type),
+      destination:
+        typeof staticData.Destination === 'string' && staticData.Destination.trim()
+          ? staticData.Destination.trim()
+          : undefined,
+      draughtMeters:
+        typeof staticData.MaximumStaticDraught === 'number' &&
+        Number.isFinite(staticData.MaximumStaticDraught)
+          ? staticData.MaximumStaticDraught
+          : undefined,
+      lengthMeters,
+    },
+  };
+}
+
 /**
  * Maritime AIS provider implementing `DataLayerProvider`.
- * Milestone 1 runs an honest 1x-speed physical simulator; Milestone 2 bridges live AISStream WS.
+ * - `DEMO_MODE=true` (or missing `AISSTREAM_API_KEY`): runs synthetic 1x simulator (`status: 'demo'`).
+ * - `DEMO_MODE=false` with `AISSTREAM_API_KEY`: bridges live AISStream WebSocket messages
+ *   with `ShipStaticData` enrichment, incremental `upsert`/`remove` flushes, authentic UTC
+ *   timestamps, ITU sentinel filtering, and auth-aware exponential backoff.
  */
 export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
   readonly id = 'ais-maritime';
   readonly name = 'AIS Maritime';
   readonly description =
-    'Simulated maritime vessel telemetry (MMSI, class, heading, 1x-speed corridor trails). Live AISStream WebSocket bridge lands in Milestone 2.';
+    'Live maritime vessel positions via AISStream WebSocket (synthetic 1x simulator when DEMO_MODE=true or no key is set).';
   readonly category = 'maritime' as const;
   readonly transport = 'stream' as const;
   readonly pollIntervalMs = 6000;
   readonly attribution = {
-    name: 'OpenArgos Synthetic AIS Simulator (Live AISStream in M2)',
+    name: 'AISStream.io (Open Maritime AIS WebSocket)',
     url: 'https://aisstream.io',
-    license: 'MIT / Simulated Data',
+    license: 'Open API / Community Feed',
   };
   readonly capabilities = {
     supportsBbox: true,
@@ -435,17 +558,53 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
     showTrailOnSelect: true,
   };
 
-  private vessels: SimVessel[] = [];
-  private lastUpdated: string | null = null;
-  private readonly isDemo = true;
+  private readonly apiKey?: string;
+  private readonly streamUrl: string;
+  private readonly boundingBoxes: Array<[[number, number], [number, number]]>;
+  private readonly flushIntervalMs: number;
+  private readonly reconnectBaseMs: number;
+  private readonly authErrorBackoffMs: number;
+  private readonly WebSocketCtor: typeof WebSocket;
 
-  constructor() {
+  private vessels: SimVessel[] = [];
+  private readonly liveVessels = new Map<
+    string,
+    { feature: GeoEntityFeature<VesselMetadata>; lastSeenMs: number }
+  >();
+  private readonly staticCache = new Map<string, StaticVesselInfo>();
+  private readonly trailBuffer = new TrailRingBuffer(
+    MAX_TRAIL_POINTS,
+    LIVE_MAX_VESSELS,
+    LIVE_STALE_MS,
+  );
+  private readonly dirtyVesselIds = new Set<string>();
+
+  private upstreamWs: WebSocket | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectAttempt = 0;
+  private authErrorDetected = false;
+  private disposed = false;
+
+  private lastUpdated: string | null = null;
+  private isDemo = true;
+  private healthStatus: ProviderHealth['status'] = 'demo';
+  private healthMessage = 'Synthetic AIS simulator active (1x physical speed)';
+
+  constructor(options: AisProviderOptions = {}) {
+    this.apiKey = options.apiKey?.trim() || undefined;
+    this.streamUrl = options.streamUrl ?? AISSTREAM_DEFAULT_URL;
+    this.boundingBoxes = options.boundingBoxes ?? DEFAULT_AIS_BBOXES;
+    this.flushIntervalMs = options.flushIntervalMs ?? LIVE_FLUSH_MS;
+    this.reconnectBaseMs = options.reconnectBaseMs ?? 1500;
+    this.authErrorBackoffMs = options.authErrorBackoffMs ?? DEFAULT_AUTH_ERROR_BACKOFF_MS;
+    this.WebSocketCtor = options.WebSocketCtor ?? WebSocket;
     this.seedVessels();
   }
 
   private seedVessels(): void {
     const now = Date.now();
-    const stepSeconds = 240; // 4-minute historical breadcrumbs at true 1x speed
+    const stepSeconds = 240;
     this.vessels = INITIAL_VESSELS.map((item) => {
       const trail: TrailPoint[] = [];
       let backLon = item.lon;
@@ -478,7 +637,7 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
   }
 
   /** Advances simulated vessel positions by `dtSeconds` at physically accurate 1x speed. */
-  stepSimulation(dtSeconds = TICK_MS / 1000): void {
+  stepSimulation(dtSeconds = DEMO_TICK_MS / 1000): void {
     const nowIso = new Date().toISOString();
 
     for (const v of this.vessels) {
@@ -505,7 +664,7 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
     this.lastUpdated = nowIso;
   }
 
-  private toFeature(v: SimVessel): GeoEntityFeature<VesselMetadata> {
+  private toDemoFeature(v: SimVessel): GeoEntityFeature<VesselMetadata> {
     const timestamp = this.lastUpdated ?? new Date().toISOString();
     return {
       type: 'Feature',
@@ -541,25 +700,255 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
     };
   }
 
+  private ingestUpstreamMessage(
+    rawText: string,
+    onHealthChange: (health: ProviderHealth) => void,
+    ctx: ProviderContext,
+  ): void {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      return;
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const rec = parsed as Record<string, unknown>;
+      const errMsg =
+        typeof rec.error === 'string'
+          ? rec.error
+          : typeof rec.Error === 'string'
+            ? rec.Error
+            : null;
+      if (errMsg) {
+        this.authErrorDetected = true;
+        this.healthStatus = 'offline';
+        this.healthMessage = `AISStream error: ${errMsg}`;
+        ctx.logger.error('AISStream rejected subscription/key', {
+          providerId: this.id,
+          error: errMsg,
+        });
+        void this.healthCheck().then(onHealthChange);
+        this.upstreamWs?.close();
+        return;
+      }
+    }
+
+    const markHealthyOnValidFrame = () => {
+      const wasHealthy = this.healthStatus === 'ok';
+      this.reconnectAttempt = 0;
+      this.authErrorDetected = false;
+      this.healthStatus = 'ok';
+      this.healthMessage = `Connected to AISStream.io (${this.liveVessels.size} vessels)`;
+      if (!wasHealthy) {
+        void this.healthCheck().then(onHealthChange);
+      }
+    };
+
+    const staticUpdate = parseAisStaticData(parsed);
+    if (staticUpdate) {
+      const merged: StaticVesselInfo = {
+        ...(this.staticCache.get(staticUpdate.mmsi) ?? {}),
+        ...staticUpdate.info,
+      };
+      this.staticCache.set(staticUpdate.mmsi, merged);
+
+      const existing = this.liveVessels.get(staticUpdate.mmsi);
+      if (existing) {
+        existing.feature = {
+          ...existing.feature,
+          properties: {
+            ...existing.feature.properties,
+            label: merged.vesselName ?? existing.feature.properties.label,
+            metadata: {
+              ...existing.feature.properties.metadata,
+              vesselName:
+                merged.vesselName ?? existing.feature.properties.metadata.vesselName,
+              imo: merged.imo ?? existing.feature.properties.metadata.imo,
+              vesselType:
+                merged.vesselType ?? existing.feature.properties.metadata.vesselType,
+              destination:
+                merged.destination ?? existing.feature.properties.metadata.destination,
+              draughtMeters:
+                merged.draughtMeters ??
+                existing.feature.properties.metadata.draughtMeters,
+              lengthMeters:
+                merged.lengthMeters ?? existing.feature.properties.metadata.lengthMeters,
+            },
+          },
+        };
+        this.dirtyVesselIds.add(staticUpdate.mmsi);
+      }
+      markHealthyOnValidFrame();
+      return;
+    }
+
+    const feat = normalizeAisPositionMessage(
+      parsed,
+      this.id,
+      'AISStream.io Live WebSocket',
+    );
+    if (!feat || feat.geometry.type !== 'Point') return;
+
+    const nowMs = Date.now();
+    const mmsi = feat.properties.id;
+    const [lon, lat] = feat.geometry.coordinates;
+    if (lon === undefined || lat === undefined) return;
+
+    const trail = this.trailBuffer.record(
+      mmsi,
+      { lon, lat, timestamp: feat.properties.timestamp },
+      nowMs,
+    );
+    const staticInfo = this.staticCache.get(mmsi);
+    const enriched: GeoEntityFeature<VesselMetadata> = {
+      ...feat,
+      properties: {
+        ...feat.properties,
+        label: staticInfo?.vesselName ?? feat.properties.label,
+        trail: [...trail],
+        metadata: {
+          ...feat.properties.metadata,
+          vesselName: staticInfo?.vesselName ?? feat.properties.metadata.vesselName,
+          imo: staticInfo?.imo ?? feat.properties.metadata.imo,
+          vesselType: staticInfo?.vesselType ?? feat.properties.metadata.vesselType,
+          destination: staticInfo?.destination ?? feat.properties.metadata.destination,
+          draughtMeters:
+            staticInfo?.draughtMeters ?? feat.properties.metadata.draughtMeters,
+          lengthMeters: staticInfo?.lengthMeters ?? feat.properties.metadata.lengthMeters,
+        },
+      },
+    };
+
+    if (this.liveVessels.size >= LIVE_MAX_VESSELS && !this.liveVessels.has(mmsi)) {
+      this.pruneStaleLiveVessels(nowMs);
+      if (this.liveVessels.size >= LIVE_MAX_VESSELS) {
+        const oldestKey = this.liveVessels.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.liveVessels.delete(oldestKey);
+        }
+      }
+    }
+
+    this.liveVessels.set(mmsi, { feature: enriched, lastSeenMs: nowMs });
+    this.lastUpdated = feat.properties.timestamp;
+    this.dirtyVesselIds.add(mmsi);
+    markHealthyOnValidFrame();
+  }
+
+  private pruneStaleLiveVessels(nowMs = Date.now()): string[] {
+    const removed: string[] = [];
+    for (const [mmsi, entry] of this.liveVessels.entries()) {
+      if (nowMs - entry.lastSeenMs > LIVE_STALE_MS) {
+        this.liveVessels.delete(mmsi);
+        removed.push(mmsi);
+      }
+    }
+    this.trailBuffer.prune(nowMs);
+    return removed;
+  }
+
+  private connectUpstream(
+    onHealthChange: (health: ProviderHealth) => void,
+    ctx: ProviderContext,
+  ): void {
+    if (this.disposed || !this.apiKey) return;
+
+    const ws = new this.WebSocketCtor(this.streamUrl);
+    this.upstreamWs = ws;
+
+    ws.on('open', () => {
+      // Do NOT reset reconnectAttempt or mark status 'ok' until a valid AIS message arrives.
+      this.healthStatus = 'degraded';
+      this.healthMessage = 'Authenticating with AISStream.io...';
+      ws.send(
+        JSON.stringify({
+          APIKey: this.apiKey,
+          BoundingBoxes: this.boundingBoxes,
+          FilterMessageTypes: ['PositionReport', 'ShipStaticData'],
+        }),
+      );
+      void this.healthCheck().then(onHealthChange);
+    });
+
+    ws.on('message', (data) => {
+      this.ingestUpstreamMessage(data.toString(), onHealthChange, ctx);
+    });
+
+    ws.on('error', (err) => {
+      ctx.logger.warn('AISStream WebSocket error', {
+        providerId: this.id,
+        error: err.message,
+      });
+    });
+
+    ws.on('close', () => {
+      if (this.disposed) return;
+      this.reconnectAttempt += 1;
+
+      const delayMs = this.authErrorDetected
+        ? this.authErrorBackoffMs
+        : Math.min(this.reconnectBaseMs * Math.pow(2, this.reconnectAttempt - 1), 60_000);
+
+      if (!this.authErrorDetected) {
+        this.healthStatus = this.liveVessels.size > 0 ? 'degraded' : 'offline';
+        this.healthMessage = `AISStream disconnected; retrying in ${Math.round(delayMs / 1000)}s`;
+      }
+      void this.healthCheck().then(onHealthChange);
+
+      this.reconnectTimer = setTimeout(() => {
+        this.connectUpstream(onHealthChange, ctx);
+      }, delayMs);
+    });
+  }
+
+  private getLiveFeatureList(): GeoEntityFeature<VesselMetadata>[] {
+    this.pruneStaleLiveVessels();
+    return Array.from(this.liveVessels.values(), (entry) => entry.feature);
+  }
+
   async initialize(ctx: ProviderContext): Promise<void> {
-    if (!ctx.demoMode) {
+    this.disposed = false;
+    this.authErrorDetected = false;
+    this.reconnectAttempt = 0;
+
+    if (ctx.demoMode) {
+      this.isDemo = true;
+      this.healthStatus = 'demo';
+      this.healthMessage = 'Synthetic AIS simulator active (1x physical speed)';
+      return;
+    }
+
+    if (!this.apiKey) {
+      this.isDemo = true;
+      this.healthStatus = 'demo';
+      this.healthMessage =
+        'AISSTREAM_API_KEY not configured — synthetic DEMO fallback active';
       ctx.logger.warn(
-        'DEMO_MODE=false requested, but live AISStream bridge lands in Milestone 2; staying in explicit DEMO status.',
+        'DEMO_MODE=false requested without AISSTREAM_API_KEY; running explicit DEMO fallback.',
         { providerId: this.id },
       );
+      return;
     }
+
+    this.isDemo = false;
+    this.healthStatus = 'degraded';
+    this.healthMessage = 'Connecting to AISStream.io WebSocket...';
   }
 
   async fetchSnapshot(
     query: ProviderQuery,
     _ctx: ProviderContext,
   ): Promise<EntityCollection<VesselMetadata>> {
-    const allFeatures = this.vessels.map((v) => this.toFeature(v));
+    const allFeatures = this.isDemo
+      ? this.vessels.map((v) => this.toDemoFeature(v))
+      : this.getLiveFeatureList();
+
     let filtered = applyLayerFilters(
       allFeatures,
       this.filters,
       query.filters,
-      query.bbox,
+      query.bbox as BoundingBox | undefined,
     );
 
     if (query.limit && query.limit > 0) {
@@ -574,38 +963,88 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
 
   async subscribe(
     onEvent: (event: ProviderStreamEvent<VesselMetadata>) => void,
-    _ctx: ProviderContext,
+    ctx: ProviderContext,
   ): Promise<() => void> {
-    const timer = setInterval(() => {
-      this.stepSimulation();
-      onEvent({
-        type: 'snapshot',
-        data: {
-          type: 'FeatureCollection',
-          features: this.vessels.map((v) => this.toFeature(v)),
-        },
-      });
-    }, TICK_MS);
+    if (this.isDemo) {
+      const timer = setInterval(() => {
+        this.stepSimulation();
+        onEvent({
+          type: 'snapshot',
+          data: {
+            type: 'FeatureCollection',
+            features: this.vessels.map((v) => this.toDemoFeature(v)),
+          },
+        });
+      }, DEMO_TICK_MS);
+
+      return () => clearInterval(timer);
+    }
+
+    this.connectUpstream((health) => onEvent({ type: 'health', health }), ctx);
+
+    // Flush incremental `upsert` + `remove` deltas instead of resending all 3000 vessels
+    this.flushTimer = setInterval(() => {
+      const removedIds = this.pruneStaleLiveVessels();
+      if (removedIds.length > 0) {
+        onEvent({ type: 'remove', entityIds: removedIds });
+      }
+
+      if (this.dirtyVesselIds.size === 0) return;
+      const changed: GeoEntityFeature<VesselMetadata>[] = [];
+      for (const id of this.dirtyVesselIds) {
+        const entry = this.liveVessels.get(id);
+        if (entry) changed.push(entry.feature);
+      }
+      this.dirtyVesselIds.clear();
+
+      if (changed.length > 0) {
+        onEvent({ type: 'upsert', features: changed });
+      }
+    }, this.flushIntervalMs);
 
     return () => {
-      clearInterval(timer);
+      this.closeUpstream();
     };
+  }
+
+  private closeUpstream(): void {
+    this.disposed = true;
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.flushTimer !== null) {
+      clearInterval(this.flushTimer);
+      this.flushTimer = null;
+    }
+    if (this.upstreamWs) {
+      this.upstreamWs.removeAllListeners();
+      this.upstreamWs.terminate();
+      this.upstreamWs = null;
+    }
   }
 
   async fetchEntityDetail(
     entityId: string,
     _ctx: ProviderContext,
   ): Promise<GeoEntityFeature<VesselMetadata> | null> {
-    const match = this.vessels.find((v) => v.mmsi === entityId);
-    return match ? this.toFeature(match) : null;
+    if (this.isDemo) {
+      const match = this.vessels.find((v) => v.mmsi === entityId);
+      return match ? this.toDemoFeature(match) : null;
+    }
+    return this.liveVessels.get(entityId)?.feature ?? null;
   }
 
   async healthCheck(): Promise<ProviderHealth> {
     return {
-      status: this.isDemo ? 'demo' : 'ok',
+      status: this.isDemo ? 'demo' : this.healthStatus,
       lastUpdated: this.lastUpdated,
-      entityCount: this.vessels.length,
-      message: 'Synthetic AIS simulator active (1x physical speed)',
+      entityCount: this.isDemo ? this.vessels.length : this.liveVessels.size,
+      message: this.healthMessage,
     };
+  }
+
+  async dispose(): Promise<void> {
+    this.closeUpstream();
   }
 }

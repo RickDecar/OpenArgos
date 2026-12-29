@@ -28,9 +28,24 @@ async function main(): Promise<void> {
     logger,
   });
 
-  registry.register(new AdsbAviationProvider());
-  registry.register(new AisMaritimeProvider());
-  registry.register(new PublicCamerasProvider());
+  registry.register(
+    new AdsbAviationProvider({
+      source: env.ADSB_SOURCE,
+      defaultBbox: env.ADSB_DEFAULT_BBOX,
+      openskyClientId: env.OPENSKY_CLIENT_ID,
+      openskyClientSecret: env.OPENSKY_CLIENT_SECRET,
+    }),
+  );
+  registry.register(
+    new AisMaritimeProvider({
+      apiKey: env.AISSTREAM_API_KEY,
+    }),
+  );
+  registry.register(
+    new PublicCamerasProvider({
+      catalogPath: env.CAMERAS_CATALOG_PATH,
+    }),
+  );
 
   await registry.startAll();
 
@@ -47,6 +62,7 @@ async function main(): Promise<void> {
         url: `http://${info.address}:${info.port}`,
         wsUrl: `ws://${info.address}:${info.port}/ws`,
         demoMode: env.DEMO_MODE,
+        adsbSource: env.ADSB_SOURCE,
         providers: registry.getAll().map((p) => p.id),
       });
     },

@@ -7,198 +7,22 @@ import {
   type ProviderHealth,
   type ProviderQuery,
 } from '@openargos/shared';
+import {
+  DEMO_CAMERAS,
+  PUBLIC_LIVE_CAMERAS,
+  loadExternalCameraCatalog,
+  type CameraMetadata,
+  type CameraNode,
+  type CameraType,
+} from './catalog.js';
 
-/** Supported public webcam feed classifications. */
-export type CameraType = 'traffic' | 'maritime' | 'weather' | 'city';
+export type { CameraMetadata, CameraNode, CameraType } from './catalog.js';
 
-/** Public camera metadata attached to each normalized webcam entity. */
-export interface CameraMetadata extends Record<string, unknown> {
-  cameraId: string;
-  city: string;
-  country: string;
-  cameraType: CameraType;
-  operator: string;
-  streamFormat: 'demo-synthetic' | 'hls' | 'snapshot';
-  streamUrl?: string;
-  refreshSeconds: number;
-  azimuthDeg: number;
-  fovDeg: number;
-  resolution: string;
-  simulated: boolean;
+/** Optional configuration overrides for `PublicCamerasProvider`. */
+export interface PublicCamerasProviderOptions {
+  catalogPath?: string;
+  extraLiveCameras?: CameraNode[];
 }
-
-interface CameraNode {
-  id: string;
-  name: string;
-  lon: number;
-  lat: number;
-  altitudeMeters: number;
-  metadata: CameraMetadata;
-}
-
-/** Clearly synthetic/demo cameras with zero attribution to real-world operators. */
-const DEMO_CAMERAS: CameraNode[] = [
-  {
-    id: 'cam-mad-sol',
-    name: 'Madrid — Synthetic Plaza Cam 01',
-    lon: -3.7038,
-    lat: 40.4169,
-    altitudeMeters: 667,
-    metadata: {
-      cameraId: 'SIM-CAM-001',
-      city: 'Madrid',
-      country: 'Spain',
-      cameraType: 'city',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 2,
-      azimuthDeg: 115,
-      fovDeg: 78,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-gib-strait',
-    name: 'Gibraltar — Synthetic Strait Cam 02',
-    lon: -5.3456,
-    lat: 36.1095,
-    altitudeMeters: 48,
-    metadata: {
-      cameraId: 'SIM-CAM-002',
-      city: 'Gibraltar',
-      country: 'Gibraltar',
-      cameraType: 'maritime',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 2,
-      azimuthDeg: 195,
-      fovDeg: 92,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-lon-thames',
-    name: 'London — Synthetic River Cam 03',
-    lon: -0.1219,
-    lat: 51.5008,
-    altitudeMeters: 22,
-    metadata: {
-      cameraId: 'SIM-CAM-003',
-      city: 'London',
-      country: 'United Kingdom',
-      cameraType: 'traffic',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 3,
-      azimuthDeg: 270,
-      fovDeg: 72,
-      resolution: '1280x720',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-rtm-port',
-    name: 'Rotterdam — Synthetic Harbor Cam 04',
-    lon: 4.1045,
-    lat: 51.9698,
-    altitudeMeters: 35,
-    metadata: {
-      cameraId: 'SIM-CAM-004',
-      city: 'Rotterdam',
-      country: 'Netherlands',
-      cameraType: 'maritime',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 2,
-      azimuthDeg: 310,
-      fovDeg: 85,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-par-seine',
-    name: 'Paris — Synthetic Ringway Cam 05',
-    lon: 2.2833,
-    lat: 48.8778,
-    altitudeMeters: 42,
-    metadata: {
-      cameraId: 'SIM-CAM-005',
-      city: 'Paris',
-      country: 'France',
-      cameraType: 'traffic',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 3,
-      azimuthDeg: 45,
-      fovDeg: 68,
-      resolution: '1280x720',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-ath-piraeus',
-    name: 'Piraeus — Synthetic Port Cam 06',
-    lon: 23.6355,
-    lat: 37.9429,
-    altitudeMeters: 18,
-    metadata: {
-      cameraId: 'SIM-CAM-006',
-      city: 'Piraeus',
-      country: 'Greece',
-      cameraType: 'maritime',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 2,
-      azimuthDeg: 215,
-      fovDeg: 88,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-rek-weather',
-    name: 'Reykjavik — Synthetic Meteo Cam 07',
-    lon: -21.9426,
-    lat: 64.1512,
-    altitudeMeters: 14,
-    metadata: {
-      cameraId: 'SIM-CAM-007',
-      city: 'Reykjavik',
-      country: 'Iceland',
-      cameraType: 'weather',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 5,
-      azimuthDeg: 350,
-      fovDeg: 100,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-  {
-    id: 'cam-nyc-harbor',
-    name: 'New York — Synthetic Bay Cam 08',
-    lon: -74.017,
-    lat: 40.7033,
-    altitudeMeters: 28,
-    metadata: {
-      cameraId: 'SIM-CAM-008',
-      city: 'New York',
-      country: 'United States',
-      cameraType: 'maritime',
-      operator: 'OpenArgos Synthetic Cam Directory (DEMO)',
-      streamFormat: 'demo-synthetic',
-      refreshSeconds: 2,
-      azimuthDeg: 210,
-      fovDeg: 80,
-      resolution: '1920x1080',
-      simulated: true,
-    },
-  },
-];
 
 /**
  * Normalizes a raw external camera feed entry into a `GeoEntityFeature`,
@@ -232,6 +56,11 @@ export function normalizeCameraRecord(
     ? (r.cameraType as CameraType)
     : 'city';
 
+  const streamFormat =
+    r.streamFormat === 'hls' || r.streamFormat === 'snapshot'
+      ? r.streamFormat
+      : 'demo-synthetic';
+
   return {
     type: 'Feature',
     id,
@@ -251,41 +80,43 @@ export function normalizeCameraRecord(
         country: typeof r.country === 'string' ? r.country : 'Unknown',
         cameraType,
         operator: typeof r.operator === 'string' ? r.operator : 'Public Feed',
-        streamFormat:
-          r.streamFormat === 'hls' || r.streamFormat === 'snapshot'
-            ? r.streamFormat
-            : 'demo-synthetic',
+        streamFormat,
         streamUrl: typeof r.streamUrl === 'string' ? r.streamUrl : undefined,
+        proxyMediaPath:
+          streamFormat === 'snapshot'
+            ? `/api/layers/public-cameras/media/${encodeURIComponent(id)}`
+            : undefined,
         refreshSeconds:
           typeof r.refreshSeconds === 'number' && r.refreshSeconds > 0
             ? r.refreshSeconds
-            : 5,
+            : 30,
         azimuthDeg:
           typeof r.azimuthDeg === 'number' ? ((r.azimuthDeg % 360) + 360) % 360 : 0,
         fovDeg: typeof r.fovDeg === 'number' ? r.fovDeg : 80,
         resolution: typeof r.resolution === 'string' ? r.resolution : '1280x720',
-        simulated: Boolean(r.simulated ?? true),
+        simulated: Boolean(r.simulated ?? streamFormat === 'demo-synthetic'),
       },
     },
   };
 }
 
 /**
- * Public camera directory provider implementing `DataLayerProvider`.
- * Milestone 1 serves synthetic demo cameras (always reporting `'demo'` status);
- * Milestone 2 connects real curated public HLS/snapshot feeds.
+ * Extensible public camera aggregator implementing `DataLayerProvider`.
+ * - `DEMO_MODE=true`: serves clearly marked synthetic cameras (`status: 'demo'`).
+ * - `DEMO_MODE=false`: serves curated public-domain observatory/weather webcams plus
+ *   any validated entries loaded from `CAMERAS_CATALOG_PATH` (`status: 'ok'`).
  */
 export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> {
   readonly id = 'public-cameras';
   readonly name = 'Public Cameras';
   readonly description =
-    'Extensible aggregator of public traffic, maritime, weather, and civic webcams (synthetic fixtures in Milestone 1).';
+    'Extensible aggregator of public traffic, maritime, weather, and observatory webcams (HLS / SSRF-guarded snapshot proxy).';
   readonly category = 'cameras' as const;
   readonly transport = 'static' as const;
   readonly attribution = {
-    name: 'OpenArgos Synthetic Cam Directory (Live feeds in M2)',
-    url: 'https://github.com/openargos',
-    license: 'MIT / Simulated Data',
+    name: 'USGS Public Domain Webcams / OpenArgos Camera Directory',
+    url: 'https://volcanoes.usgs.gov',
+    license: 'Public Domain / Open Feeds',
   };
   readonly capabilities = {
     supportsBbox: true,
@@ -303,7 +134,7 @@ export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> 
         { value: 'all', label: 'All Feeds' },
         { value: 'traffic', label: 'Traffic' },
         { value: 'maritime', label: 'Maritime / Port' },
-        { value: 'weather', label: 'Weather' },
+        { value: 'weather', label: 'Weather / Observatory' },
         { value: 'city', label: 'City / Civic' },
       ],
     },
@@ -316,8 +147,16 @@ export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> 
     showTrailOnSelect: false,
   };
 
+  private readonly catalogPath?: string;
+  private readonly extraLiveCameras: CameraNode[];
+  private activeCameras: CameraNode[] = DEMO_CAMERAS;
   private lastUpdated: string = new Date().toISOString();
-  private readonly isDemo = true;
+  private isDemo = true;
+
+  constructor(options: PublicCamerasProviderOptions = {}) {
+    this.catalogPath = options.catalogPath?.trim() || undefined;
+    this.extraLiveCameras = options.extraLiveCameras ?? [];
+  }
 
   private toFeature(node: CameraNode): GeoEntityFeature<CameraMetadata> {
     return {
@@ -342,21 +181,38 @@ export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> 
     };
   }
 
+  /** Looks up an active camera node by ID (used by the SSRF-guarded media proxy). */
+  getCameraNode(cameraId: string): CameraNode | undefined {
+    return this.activeCameras.find((c) => c.id === cameraId);
+  }
+
   async initialize(ctx: ProviderContext): Promise<void> {
+    this.isDemo = ctx.demoMode;
     this.lastUpdated = new Date().toISOString();
-    if (!ctx.demoMode) {
-      ctx.logger.warn(
-        'DEMO_MODE=false requested, but live public camera feeds land in Milestone 2; staying in explicit DEMO status.',
-        { providerId: this.id },
-      );
+
+    if (this.isDemo) {
+      this.activeCameras = DEMO_CAMERAS;
+      return;
     }
+
+    const external = this.catalogPath
+      ? loadExternalCameraCatalog(this.catalogPath, (msg, meta) =>
+          ctx.logger.warn(msg, meta),
+        )
+      : [];
+
+    const byId = new Map<string, CameraNode>();
+    for (const cam of [...PUBLIC_LIVE_CAMERAS, ...this.extraLiveCameras, ...external]) {
+      byId.set(cam.id, cam);
+    }
+    this.activeCameras = Array.from(byId.values());
   }
 
   async fetchSnapshot(
     query: ProviderQuery,
     _ctx: ProviderContext,
   ): Promise<EntityCollection<CameraMetadata>> {
-    const allFeatures = DEMO_CAMERAS.map((c) => this.toFeature(c));
+    const allFeatures = this.activeCameras.map((c) => this.toFeature(c));
     let filtered = applyLayerFilters(
       allFeatures,
       this.filters,
@@ -378,7 +234,7 @@ export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> 
     entityId: string,
     _ctx: ProviderContext,
   ): Promise<GeoEntityFeature<CameraMetadata> | null> {
-    const match = DEMO_CAMERAS.find((c) => c.id === entityId);
+    const match = this.activeCameras.find((c) => c.id === entityId);
     return match ? this.toFeature(match) : null;
   }
 
@@ -386,8 +242,10 @@ export class PublicCamerasProvider implements DataLayerProvider<CameraMetadata> 
     return {
       status: this.isDemo ? 'demo' : 'ok',
       lastUpdated: this.lastUpdated,
-      entityCount: DEMO_CAMERAS.length,
-      message: `${DEMO_CAMERAS.length} synthetic demo cameras active`,
+      entityCount: this.activeCameras.length,
+      message: this.isDemo
+        ? `${this.activeCameras.length} synthetic demo cameras active`
+        : `${this.activeCameras.length} public open cameras ready`,
     };
   }
 }

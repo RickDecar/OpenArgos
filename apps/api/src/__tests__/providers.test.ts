@@ -83,19 +83,26 @@ describe('OSINT providers, normalizers, DEMO honesty, and TtlCache', () => {
     ).toBeNull();
   });
 
-  it('honestly reports status "demo" for all Milestone 1 providers even when DEMO_MODE=false', async () => {
-    const ctx = { demoMode: false, logger: silentLogger };
+  it('reports demo status in DEMO_MODE=true and honestly keeps AIS in demo when key is omitted', async () => {
+    const demoCtx = { demoMode: true, logger: silentLogger };
     const adsb = new AdsbAviationProvider();
     const ais = new AisMaritimeProvider();
     const cams = new PublicCamerasProvider();
 
-    await adsb.initialize(ctx);
-    await ais.initialize(ctx);
-    await cams.initialize(ctx);
+    await adsb.initialize(demoCtx);
+    await ais.initialize(demoCtx);
+    await cams.initialize(demoCtx);
 
     expect((await adsb.healthCheck()).status).toBe('demo');
     expect((await ais.healthCheck()).status).toBe('demo');
     expect((await cams.healthCheck()).status).toBe('demo');
+
+    // In live mode without AISSTREAM_API_KEY, AIS stays honestly in 'demo' while public cameras switch to 'ok'
+    const liveCtx = { demoMode: false, logger: silentLogger };
+    await ais.initialize(liveCtx);
+    await cams.initialize(liveCtx);
+    expect((await ais.healthCheck()).status).toBe('demo');
+    expect((await cams.healthCheck()).status).toBe('ok');
   });
 
   it('applies declarative filters on AIS (vesselType, minSpeed) and PublicCameras (cameraType)', async () => {

@@ -7,6 +7,7 @@ import {
   type ServerWsMessage,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
+import { resolveApiBaseUrl, resolveWsBaseUrl } from './apiConfig';
 
 /** Configuration overrides for `TelemetryClient` (useful in tests). */
 export interface TelemetryClientOptions {
@@ -15,34 +16,6 @@ export interface TelemetryClientOptions {
   reconnectDelayMs?: number;
   WebSocketImpl?: typeof WebSocket;
   fetchImpl?: typeof fetch;
-}
-
-function getDefaultWsUrl(): string {
-  const envUrl = import.meta.env.VITE_WS_URL;
-  if (envUrl) return envUrl;
-  const host =
-    typeof window !== 'undefined' && window.location.hostname
-      ? window.location.hostname
-      : 'localhost';
-  const protocol =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? 'wss:'
-      : 'ws:';
-  return `${protocol}//${host}:4000/ws`;
-}
-
-function getDefaultApiUrl(): string {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl) return envUrl;
-  const host =
-    typeof window !== 'undefined' && window.location.hostname
-      ? window.location.hostname
-      : 'localhost';
-  const protocol =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? 'https:'
-      : 'http:';
-  return `${protocol}//${host}:4000`;
 }
 
 /**
@@ -62,8 +35,8 @@ export class TelemetryClient {
   private readonly fetchFn: typeof fetch;
 
   constructor(options: TelemetryClientOptions = {}) {
-    this.wsUrl = options.wsUrl ?? getDefaultWsUrl();
-    this.apiUrl = options.apiUrl ?? getDefaultApiUrl();
+    this.wsUrl = options.wsUrl ?? resolveWsBaseUrl();
+    this.apiUrl = options.apiUrl ?? resolveApiBaseUrl();
     this.reconnectDelayMs = options.reconnectDelayMs ?? 2500;
     this.WebSocketCtor = options.WebSocketImpl ?? WebSocket;
     this.fetchFn =

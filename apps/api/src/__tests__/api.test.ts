@@ -45,10 +45,11 @@ describe('OpenArgos BFF HTTP API', () => {
     expect(body.providers.every((p) => p.status === 'demo')).toBe(true);
   });
 
-  it('still reports demoMode:true when DEMO_MODE=false if providers are simulated', async () => {
+  it('still reports demoMode:true when DEMO_MODE=false if any provider falls back to demo', async () => {
     const nonDemoEnv = loadEnv({ NODE_ENV: 'test', DEMO_MODE: 'false' });
     const reg = new ProviderRegistry({ demoMode: false, logger: silentLogger });
-    reg.register(new AdsbAviationProvider());
+    // AIS without API key honestly falls back to 'demo'; public cameras run live ('ok')
+    reg.register(new AisMaritimeProvider());
     reg.register(new PublicCamerasProvider());
     await reg.startAll();
 
@@ -57,10 +58,13 @@ describe('OpenArgos BFF HTTP API', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       demoMode: boolean;
-      layers: Array<{ health: { status: string } }>;
+      dataMode: string;
+      layers: Array<{ id: string; health: { status: string } }>;
     };
     expect(body.demoMode).toBe(true);
-    expect(body.layers.every((l) => l.health.status === 'demo')).toBe(true);
+    expect(body.dataMode).toBe('mixed');
+    expect(body.layers.find((l) => l.id === 'ais-maritime')?.health.status).toBe('demo');
+    expect(body.layers.find((l) => l.id === 'public-cameras')?.health.status).toBe('ok');
     await reg.stopAll();
   });
 

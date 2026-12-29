@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WaybackComparator } from '../features/wayback/WaybackComparator';
 
 const maps = vi.hoisted(() => ({
@@ -51,7 +51,8 @@ describe('WaybackComparator', () => {
     expect(left).toHaveValue('2');
     expect(screen.getByLabelText('Right release')).toHaveValue('3');
     expect(screen.getByText('Offline release list')).toBeInTheDocument();
-    expect(maps.created).toHaveLength(2);
+    // Maps are created in an effect, which may run after the selectors appear.
+    await waitFor(() => expect(maps.created).toHaveLength(2));
 
     fireEvent.change(left, { target: { value: '3' } });
     expect(maps.created[0]?.setTiles).toHaveBeenLastCalledWith([

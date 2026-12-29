@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
+import { useWaybackStore } from '../features/wayback/useWaybackStore';
 import { WaybackComparator } from '../features/wayback/WaybackComparator';
 
 type Handler = () => void;
@@ -34,8 +35,12 @@ vi.mock('maplibre-gl', () => {
     on(event: string, handler: Handler) {
       (this.state.handlers[event] ??= []).push(handler);
     }
+    off() {}
     once(event: string, handler: Handler) {
       this.on(event, handler);
+    }
+    isSourceLoaded() {
+      return this.state.styleReady;
     }
     getSource() {
       return this.state.styleReady ? { setTiles: this.state.setTiles } : undefined;
@@ -68,6 +73,7 @@ describe('WaybackComparator', () => {
     globalThis.fetch = originalFetch;
     maps.created.length = 0;
     maps.styleReady = true;
+    useWaybackStore.getState().reset();
   });
 
   it('compares oldest with newest, switches releases and disposes both maps', async () => {

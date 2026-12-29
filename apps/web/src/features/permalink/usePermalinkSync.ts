@@ -1,0 +1,171 @@
+import { useEffect } from 'react';
+import {
+  parsePermalink,
+  serializePermalink,
+  type PermalinkState,
+} from '@openargos/shared';
+import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useChronoStore } from '../chronolocation/useChronoStore';
+import { useWaybackStore } from '../wayback/useWaybackStore';
+
+const DEFAULT_DEBOUNCE_MS = 500;
+
+/**
+ * Hydrates Zustand workbench, chronolocation, and wayback stores from a URL query string.
+ * Designed to run once before React mounts so `GlobeViewport` initializes directly at the
+ * permalink pose without camera flicker. Invalid/corrupt params are safely ignored via Zod.
+ */
+export function hydrateStoresFromUrl(search: string): void {
+  if (!search || search === '?') return;
+  const parsed = parsePermalink(search);
+  const wb = useWorkbenchStore.getState();
+
+  const nextPose = {
+    lon: parsed.lon ?? wb.cameraPose.lon,
+    lat: parsed.lat ?? wb.cameraPose.lat,
+    zoom: parsed.zoom ?? wb.cameraPose.zoom,
+    pitch: parsed.pitch ?? wb.cameraPose.pitch,
+    bearing: parsed.bearing ?? wb.cameraPose.bearing,
+  };
+
+  const nextEnabledLayers = { ...wb.enabledLayers };
+  if (parsed.disabledLayers) {
+    for (const layerId of parsed.disabledLayers) {
+      nextEnabledLayers[layerId] = false;
+    }
+  }
+
+  useWorkbenchStore.setState({
+    cameraPose: nextPose,
+    ...(parsed.mode !== undefined ? { activeMode: parsed.mode } : {}),
+    ...(parsed.projection !== undefined ? { projection: parsed.projection } : {}),
+    ...(parsed.buildings !== undefined ? { buildings3dEnabled: parsed.buildings } : {}),
+    ...(parsed.disabledLayers ? { enabledLayers: nextEnabledLayers } : {}),
+  });
+
+  if (
+    parsed.chronoTarget !== undefined ||
+    parsed.chronoTimeIso !== undefined ||
+    parsed.chronoHeightMeters !== undefined
+  ) {
+    const chronoPatch: Partial<ReturnType<typeof useChronoStore.getState>> = {};
+    if (parsed.chronoTarget !== undefined) chronoPatch.target = parsed.chronoTarget;
+    if (parsed.chronoTimeIso !== undefined) {
+      const ms = Date.parse(parsed.chronoTimeIso);
+      if (Number.isFinite(ms)) chronoPatch.timeMs = ms;
+    }
+    if (parsed.chronoHeightMeters !== undefined) {
+      chronoPatch.objectHeightMeters = parsed.chronoHeightMeters;
+    }
+    useChronoStore.setState(chronoPatch);
+  }
+
+  if (
+    parsed.waybackBefore !== undefined ||
+    parsed.waybackAfter !== undefined ||
+    parsed.waybackSwipe !== undefined
+  ) {
+    useWaybackStore.setState({
+      ...(parsed.waybackBefore !== undefined
+        ? { beforeReleaseNum: parsed.waybackBefore }
+        : {}),
+      ...(parsed.waybackAfter !== undefined
+        ? { afterReleaseNum: parsed.waybackAfter }
+        : {}),
+      ...(parsed.waybackSwipe !== undefined ? { swipe: parsed.waybackSwipe } : {}),
+    });
+  }
+}
+
+/** Snapshots the current application state into a Zod-validated `PermalinkState`. */
+export function snapshotPermalinkState(): PermalinkState {
+  const wb = useWorkbenchStore.getState();
+  const chrono = useChronoStore.getState();
+  const wayback = useWaybackStore.getState();
+
+  const disabledLayers = Object.entries(wb.enabledLayers)
+    .filter(([, enabled]) => enabled === false)
+    .map(([id]) => id);
+
+  return {
+    mode: wb.activeMode,
+    lon: wb.cameraPose.lon,
+    lat: wb.cameraPose.lat,
+    zoom: wb.cameraPose.zoom,
+    pitch: wb.cameraPose.pitch,
+    bearing: wb.cameraPose.bearing,
+    projection: wb.projection,
+    buildings: wb.buildings3dEnabled,
+    disabledLayers,
+    chronoTarget: chrono.target,
+    chronoTimeIso: new Date(chrono.timeMs).toISOString(),
+    chronoHeightMeters: chrono.objectHeightMeters,
+    waybackBefore: wayback.beforeReleaseNum,
+    waybackAfter: wayback.afterReleaseNum,
+    waybackSwipe: wayback.swipe,
+  };
+}
+
+/** Returns the full shareable permalink URL for the current workbench state. */
+export function buildCurrentPermalinkUrl(): string {
+  const query = serializePermalink(snapshotPermalinkState());
+  return `${window.location.origin}${window.location.pathname}${query}`;
+}
+
+/**
+ * Synchronizes workbench state to `window.location.search` via debounced `history.replaceState`
+ * outside React's render loop so continuous panning or slider scrubbing never floods history.
+ */
+export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastQuery = window.location.search;
+
+    const flush = () => {
+      timer = null;
+      const nextQuery = serializePermalink(snapshotPermalinkState());
+      if (nextQuery !== lastQuery) {
+        lastQuery = nextQuery;
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery}${window.location.hash}`,
+        );
+      }
+    };
+
+    const schedule = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, debounceMs);
+    };
+
+    const unsubWorkbench = useWorkbenchStore.subscribe((state, prev) => {
+      if (
+        state.activeMode !== prev.activeMode ||
+        state.cameraPose !== prev.cameraPose ||
+        state.projection !== prev.projection ||
+        state.buildings3dEnabled !== prev.buildings3dEnabled ||
+        state.enabledLayers !== prev.enabledLayers
+      ) {
+        schedule();
+      }
+    });
+    const unsubChrono = useChronoStore.subscribe(schedule);
+    const unsubWayback = useWaybackStore.subscribe((state, prev) => {
+      if (
+        state.beforeReleaseNum !== prev.beforeReleaseNum ||
+        state.afterReleaseNum !== prev.afterReleaseNum ||
+        state.swipe !== prev.swipe
+      ) {
+        schedule();
+      }
+    });
+
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      unsubWorkbench();
+      unsubChrono();
+      unsubWayback();
+    };
+  }, [debounceMs]);
+}

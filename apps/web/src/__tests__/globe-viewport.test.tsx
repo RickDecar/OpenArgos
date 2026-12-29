@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type maplibregl from 'maplibre-gl';
 import { render, waitFor } from '@testing-library/react';
 import type { LayerDescriptor } from '@openargos/shared';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
@@ -104,6 +105,7 @@ vi.mock('../features/globe/mapIcons', () => ({
 }));
 
 import { GlobeViewport } from '../features/globe/GlobeViewport';
+import { attachBasemapReadiness } from '../features/globe/tileReadiness';
 
 const ADSB_LAYER: LayerDescriptor = {
   id: 'adsb-aviation',
@@ -199,5 +201,67 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
       'visibility',
       'none',
     );
+  });
+
+  it('tracks basemap tile readiness independently of busy GeoJSON telemetry sources (R1)', () => {
+    const handlers = new Map<string, Set<(e?: unknown) => void>>();
+    let basemapLoaded = true;
+    const mockMap = {
+      on(event: string, fn: (e?: unknown) => void) {
+        if (!handlers.has(event)) handlers.set(event, new Set());
+        handlers.get(event)!.add(fn);
+      },
+      off(event: string, fn: (e?: unknown) => void) {
+        handlers.get(event)?.delete(fn);
+      },
+      // Global map.loaded() stays false because live GeoJSON telemetry keeps updating
+      loaded: () => false,
+      areTilesLoaded: () => false,
+      isSourceLoaded: (id: string) => (id === 'openmaptiles' ? basemapLoaded : false),
+    };
+    const emit = (event: string, payload?: unknown) => {
+      handlers.get(event)?.forEach((fn) => fn(payload));
+    };
+
+    const el = document.createElement('div');
+    const handle = attachBasemapReadiness(
+      mockMap as unknown as maplibregl.Map,
+      'openmaptiles',
+      el,
+    );
+
+    // 1. Before any basemap tile loads (or if tiles are blocked/errored), stays false
+    expect(el.dataset.tilesLoaded).toBe('false');
+    emit('sourcedata', { sourceId: 'openmaptiles', tile: { state: 'errored' } });
+    expect(el.dataset.tilesLoaded).toBe('false');
+
+    // 2. Once basemap loads a tile and isSourceLoaded('openmaptiles') is true -> becomes true
+    emit('sourcedata', { sourceId: 'openmaptiles', tile: { state: 'loaded' } });
+    expect(el.dataset.tilesLoaded).toBe('true');
+
+    // 3. Busy GeoJSON telemetry updates (even while map.loaded() is false) MUST NOT clear readiness
+    emit('sourcedata', { sourceId: 'adsb-aviation', isSourceLoaded: false });
+    emit('sourcedata', { sourceId: 'ais-maritime', isSourceLoaded: false });
+    emit('idle');
+    expect(el.dataset.tilesLoaded).toBe('true');
+
+    // 4. Panning sets false on movestart and recovers to true on moveend once basemap is ready
+    emit('movestart');
+    expect(el.dataset.tilesLoaded).toBe('false');
+    emit('moveend');
+    expect(el.dataset.tilesLoaded).toBe('true');
+
+    // 5. If basemap source is still loading new tiles after moveend, stays false until loaded
+    basemapLoaded = false;
+    emit('moveend');
+    expect(el.dataset.tilesLoaded).toBe('false');
+    basemapLoaded = true;
+    emit('sourcedata', { sourceId: 'openmaptiles', tile: { state: 'loaded' } });
+    expect(el.dataset.tilesLoaded).toBe('true');
+
+    // 6. Reset clears readiness (e.g. Wayback release switch)
+    handle.reset();
+    expect(el.dataset.tilesLoaded).toBe('false');
+    handle.dispose();
   });
 });

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { formatCoordDecimal } from '../../lib/geoFormat';
 
@@ -5,7 +6,7 @@ import { formatCoordDecimal } from '../../lib/geoFormat';
  * Isolated bottom-left coordinate readout subscribed solely to `cameraPose`
  * so panning/zooming never re-renders the root shell or sibling HUD panels.
  */
-export function CoordinateReadout() {
+export const CoordinateReadout = memo(function CoordinateReadout() {
   const cameraPose = useWorkbenchStore((s) => s.cameraPose);
   const flat = useWorkbenchStore((s) => s.activeMode === 'wayback');
 
@@ -20,4 +21,4 @@ export function CoordinateReadout() {
       </span>
     </div>
   );
-}
+});

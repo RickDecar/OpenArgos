@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to **OpenArgos** are documented in this file.
+
+## [1.0.0] - 2026-12-29
+
+### Added
+
+- **Community Provider SDK (`@openargos/shared`):** Added `createPollingProvider`, `createPointEntityFeature`, and `validateEntityCollection` so contributors can build new public OSINT layers with built-in Zod validation, TTL caching, graceful upstream degradation, declarative filters, and offline demo support.
+- **USGS Earthquakes (24h) Reference Plugin (`apps/api`):** Zero-key public seismic layer built on the Provider SDK, registered in `providers/registry.ts`, with recorded fixture tests, malformed payload handling, magnitude/tsunami/region filters, and offline demo fixtures.
+- **Contributor Guide:** Added [`docs/PROVIDERS.md`](./docs/PROVIDERS.md).
+- **Zod-Validated URL Permalinks (`apps/web`, `@openargos/shared`):** Shareable URL query state encoding camera pose, projection, 3D buildings, active mode, disabled layers, chronolocation target/UTC time/height, and Wayback releases/swipe position. Debounced `history.replaceState` prevents per-frame history writes, and corrupt or out-of-range URL parameters are safely ignored.
+- **GeoJSON & PNG Snapshot Export (`apps/web`):** One-click export of filtered active layers (plus Sun & Shadow overlays in chronolocation mode) as RFC 7946 GeoJSON with UTC timestamps and provider attribution/license metadata, plus non-blank WebGL PNG viewport capture (`preserveDrawingBuffer: true`) for both Live 3D Globe / Sun & Shadow and dual-canvas Wayback split-screen comparisons.
+- **Performance Hardening:** Lazy-loaded `ChronolocationPanel`, `WaybackComparator`, `CameraFeedModal`, and `shadowOverlay` (`suncalc`) on demand; added Vite `manualChunks` vendor splitting and `React.memo` isolation on high-frequency HUD components.
+- **CI/CD & Container Hardening:** Added Docker Buildx verification for both `apps/api/Dockerfile` and `apps/web/Dockerfile` in GitHub Actions, pnpm v12 `--legacy deploy` compatibility, container healthcheck, and coherent `1.0.0` workspace versioning.
+
+### Previously Completed Milestones
+
+- **Milestone 3:** Sun & Shadow chronolocation (`suncalc`, pinnable target, UTC date/time scrubbing, geodesic shadow projection, polar/horizon edge handling) and Esri World Imagery Wayback split-screen comparator (`GET /api/wayback/releases`, draggable & keyboard-accessible `SwipeHandle`, bundled fallback).
+- **Milestone 2:** Live ADSB.lol / OpenSky Network aviation feed, AISStream WebSocket maritime bridge with honest DEMO fallback, extensible public camera directory with SSRF-guarded IP-pinned snapshot proxy, and HLS.js / snapshot viewer modal.
+- **Milestone 1:** Monorepo scaffolding (`pnpm` workspaces), MapLibre GL JS v5 dark 3D globe + 3D OSM buildings, Hono BFF + WebSocket hub, `DataLayerProvider` architecture, and zero-key `DEMO_MODE=true` telemetry simulators.

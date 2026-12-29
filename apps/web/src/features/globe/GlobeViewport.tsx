@@ -5,7 +5,12 @@ import { applyLayerFilters, type LayerDescriptor } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
-import { attachShadowOverlay } from '../chronolocation/shadowOverlay';
+import { attachBasemapReadiness } from './tileReadiness';
+
+type ShadowOverlayHandle = {
+  raise: () => void;
+  dispose: () => void;
+};
 
 const EMPTY_FC: FeatureCollection<Geometry, GeoJsonProperties> = {
   type: 'FeatureCollection',
@@ -14,6 +19,7 @@ const EMPTY_FC: FeatureCollection<Geometry, GeoJsonProperties> = {
 
 const POSE_THROTTLE_MS = 120;
 const SELECTION_HALO_LAYER_ID = 'selected-halo-ring';
+const BASEMAP_SOURCE_ID = 'openmaptiles';
 
 /**
  * Interactive MapLibre GL JS v5 3D Globe viewport.
@@ -32,7 +38,9 @@ export function GlobeViewport() {
     if (!containerRef.current) return;
 
     let disposed = false;
-    let shadowOverlay: ReturnType<typeof attachShadowOverlay> | null = null;
+    let shadowOverlay: ShadowOverlayHandle | null = null;
+    let shadowOverlayLoading = false;
+    const viewportEl = containerRef.current.parentElement;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -43,7 +51,28 @@ export function GlobeViewport() {
       bearing: initialState.cameraPose.bearing,
       maxPitch: 75,
       attributionControl: { compact: true },
+      canvasContextAttributes: { preserveDrawingBuffer: true },
     });
+
+    const ensureShadowOverlay = () => {
+      if (disposed || shadowOverlay || shadowOverlayLoading || !styleLoadedRef.current) {
+        return;
+      }
+      if (useWorkbenchStore.getState().activeMode !== 'chronolocation') return;
+      shadowOverlayLoading = true;
+      void import('../chronolocation/shadowOverlay')
+        .then(({ attachShadowOverlay }) => {
+          shadowOverlayLoading = false;
+          if (disposed) return;
+          shadowOverlay ??= attachShadowOverlay(map);
+          if (layersReadyRef.current) {
+            shadowOverlay.raise();
+          }
+        })
+        .catch(() => {
+          shadowOverlayLoading = false;
+        });
+    };
 
     mapRef.current = map;
     map.addControl(
@@ -247,8 +276,8 @@ export function GlobeViewport() {
           state.buildings3dEnabled ? 'visible' : 'none',
         );
       }
-      // Attached here, not on `load`, so it does not wait for remote tiles.
-      shadowOverlay ??= attachShadowOverlay(map);
+      // Lazy-attach on style.load (without waiting for remote tiles) when chronolocation is active.
+      ensureShadowOverlay();
     });
 
     map.on('load', async () => {
@@ -315,6 +344,8 @@ export function GlobeViewport() {
       });
     };
 
+    const basemapReadiness = attachBasemapReadiness(map, BASEMAP_SOURCE_ID, viewportEl);
+
     map.on('move', () => emitCameraPose(false));
     map.on('moveend', () => emitCameraPose(true));
 
@@ -331,6 +362,10 @@ export function GlobeViewport() {
           state.selectedRef !== prev.selectedRef)
       ) {
         syncSources();
+      }
+
+      if (state.activeMode === 'chronolocation' && prev.activeMode !== 'chronolocation') {
+        ensureShadowOverlay();
       }
 
       if (state.projection !== prev.projection) {
@@ -359,6 +394,7 @@ export function GlobeViewport() {
     return () => {
       disposed = true;
       unsubStore();
+      basemapReadiness.dispose();
       shadowOverlay?.dispose();
       styleLoadedRef.current = false;
       layersReadyRef.current = false;
@@ -369,7 +405,11 @@ export function GlobeViewport() {
   }, []);
 
   return (
-    <div className="relative h-full w-full">
+    <div
+      className="relative h-full w-full"
+      data-testid="globe-viewport"
+      data-tiles-loaded="false"
+    >
       <div ref={containerRef} className="h-full w-full" />
     </div>
   );

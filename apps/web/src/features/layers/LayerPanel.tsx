@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -73,7 +74,7 @@ function HealthBadge({
  * Isolated layer card subscribed only to its own `layer.id` telemetry slice
  * to prevent unrelated layer ticks from re-rendering sibling rows.
  */
-function LayerRow({ layer }: { layer: LayerDescriptor }) {
+const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
   const enabled = useWorkbenchStore((s) => s.enabledLayers[layer.id] !== false);
   const filters = useWorkbenchStore((s) => s.layerFilters[layer.id]);
   const collection = useWorkbenchStore((s) => s.layerData[layer.id]);
@@ -97,13 +98,15 @@ function LayerRow({ layer }: { layer: LayerDescriptor }) {
       }`}
     >
       <div className="flex items-start justify-between gap-2 p-2.5">
-        <div className="flex items-start gap-2.5">
-          <div className="mt-0.5">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <div className="mt-0.5 shrink-0">
             <CategoryIcon category={layer.category} color={layer.styleHint.color} />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-100">{layer.name}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-slate-100">
+                {layer.name}
+              </span>
               <HealthBadge status={layer.health.status} message={layer.health.message} />
             </div>
             <p className="mt-0.5 font-mono text-[10px] text-slate-400">
@@ -248,7 +251,7 @@ function LayerRow({ layer }: { layer: LayerDescriptor }) {
       )}
     </div>
   );
-}
+});
 
 /** Collapsible sidebar listing all dynamic OSINT layers, display toggles, and 3D waypoints. */
 export function LayerPanel() {

@@ -6,6 +6,7 @@ import {
   type ProviderHealth,
   type ProviderStreamEvent,
 } from '@openargos/shared';
+import { createUsgsEarthquakesProvider } from './earthquakes/usgs.provider.js';
 
 /** Callback invoked when any registered provider emits a live stream event. */
 export type ProviderEventListener = (layerId: string, event: ProviderStreamEvent) => void;
@@ -125,4 +126,12 @@ export class ProviderRegistry {
       }
     }
   }
+}
+
+/**
+ * Registers OpenArgos community reference plugins built on the Provider SDK.
+ * Contributors can add new open OSINT providers here without touching the frontend.
+ */
+export function registerCommunityProviders(registry: ProviderRegistry): void {
+  registry.register(createUsgsEarthquakesProvider());
 }

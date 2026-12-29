@@ -1,18 +1,25 @@
-# OpenArgos
+# OpenArgos `v1.0.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
-1. **Live 3D Globe (Real-Time Telemetry):** Interactive MapLibre GL JS v5 3D globe with extruded 3D OpenStreetMap buildings, toggleable OSINT data layers with live counters and filters, entity inspection, and trajectory trails.
-2. **Sun & Shadow Chronolocation** _(Milestone 3)_: Client-side astronomical engine (`suncalc`) to project solar azimuth, sunrise/sunset vectors, and geodesic shadows for configurable object heights.
-3. **Satellite Wayback Comparator** _(Milestone 3)_: Synchronized split-screen swipe viewer comparing historical Esri World Imagery Wayback releases over the active camera coordinates.
+1. **Live 3D Globe (Real-Time Telemetry):** Interactive MapLibre GL JS v5 3D globe with extruded 3D OpenStreetMap buildings, toggleable OSINT data layers with live counters and filters (ADS-B aviation, AIS maritime, public cameras, and the USGS Earthquakes reference plugin), entity inspection, and trajectory trails.
+2. **Sun & Shadow Chronolocation:** Client-side astronomical engine (`suncalc`) to project solar azimuth, sunrise/sunset vectors, and geodesic shadows for configurable object heights with UTC date/time scrubbing and polar/horizon edge handling.
+3. **Satellite Wayback Comparator:** Synchronized split-screen swipe viewer comparing historical Esri World Imagery Wayback releases over the active camera coordinates.
+
+---
+
+## Key Capabilities (v1.0.0)
+
+- **Zero-Key Offline-First DX (`DEMO_MODE=true`):** Runs locally with realistic simulated telemetry and bundled fallback catalogs out of the box—no API keys required.
+- **Community Provider SDK & Reference Plugin:** Build new public OSINT layers with `createPollingProvider` (`@openargos/shared`) without touching the frontend. See [`docs/PROVIDERS.md`](./docs/PROVIDERS.md) and the built-in **USGS Earthquakes (24h)** reference plugin.
+- **Shareable URL Permalinks:** Zod-validated, debounced URL state capturing camera pose, projection, 3D buildings, active tool mode, layer toggles, chronolocation target/time/height, and Wayback releases/swipe position. Corrupt or out-of-range query parameters are safely ignored.
+- **GeoJSON & PNG Snapshot Export:** Download currently visible filtered entities (and active Sun & Shadow overlays) as attributed RFC 7946 GeoJSON with UTC timestamps, or capture a non-blank PNG viewport snapshot (supporting both 3D Globe and split-screen Wayback) stamped with UTC timestamp, coordinates, and legal attribution.
 
 ---
 
 ## Quick Start (Zero-Key Telemetry Demo)
 
-OpenArgos runs its telemetry feeds locally with synthetic simulated data (`DEMO_MODE=true`) out of the box—no API keys required.
-
-> **Network note:** Telemetry feeds, entity inspection, and synthetic camera previews work 100% locally without internet access. The vector basemap tiles and 3D OSM buildings stream from public [OpenFreeMap](https://openfreemap.org/) endpoints (no token required); when offline, the globe gracefully degrades to a dark tactical background canvas while keeping all telemetry layers interactive.
+> **Network note:** Telemetry feeds, entity inspection, and synthetic camera previews work 100% locally without internet access. The vector basemap tiles and 3D OSM buildings stream from public [OpenFreeMap](https://openfreemap.org/) endpoints (no token required); when offline, the globe gracefully degrades to a dark tactical background canvas while keeping all telemetry layers and Sun & Shadow overlays interactive.
 
 To customize ports or settings, copy `.env.example` to `.env` in the repository root (both `apps/api` and `apps/web` automatically read the root `.env`).
 
@@ -26,15 +33,18 @@ pnpm dev
 
 - **Web Workbench:** http://localhost:5173
 - **BFF API & Health:** http://localhost:4000/api/health
+- **Wayback Catalog API:** http://localhost:4000/api/wayback/releases
 - **WebSocket Stream:** `ws://localhost:4000/ws`
 
 ### Useful Commands
 
 ```bash
-pnpm typecheck      # Strict TypeScript check across all workspaces
+pnpm format:check   # Prettier style check
 pnpm lint           # ESLint flat config checks
-pnpm test           # Vitest unit & integration tests
+pnpm typecheck      # Strict TypeScript check across all workspaces
+pnpm test           # Vitest unit & integration tests (offline)
 pnpm build          # Production build (shared -> api -> web)
+pnpm clean          # Remove all dist/ artifacts
 docker compose up --build
 ```
 
@@ -45,13 +55,16 @@ docker compose up --build
 ```text
 OpenArgos/
 ├── apps/
-│   ├── web/        # React + TypeScript + Vite + Tailwind + MapLibre GL JS v5 + Zustand
-│   └── api/        # Hono BFF (CORS, TTL cache, provider registry, WebSocket hub)
-└── packages/
-    └── shared/     # Zod schemas, GeoJSON entity types, DataLayerProvider contract, WS protocol
+│   ├── web/        # React 19 + TypeScript + Vite + Tailwind + MapLibre GL JS v5 + Zustand
+│   └── api/        # Hono BFF (CORS, TTL cache, provider registry, SSRF guard, WebSocket hub)
+├── packages/
+│   └── shared/     # Zod schemas, GeoJSON entity types, DataLayerProvider contract & SDK, permalinks
+├── docs/
+│   └── PROVIDERS.md # Community Provider SDK & plugin authoring guide
+└── CHANGELOG.md
 ```
 
-Every data source implements the decoupled `DataLayerProvider` interface in `packages/shared`, making it straightforward for contributors to add new open layers (TLE satellites, USGS earthquakes, NASA FIRMS fires, submarine cables, etc.). See [CLAUDE.md](./CLAUDE.md) for architecture conventions and contribution rules.
+Every data source implements the decoupled `DataLayerProvider` interface in `packages/shared`, making it straightforward for contributors to add new open layers (TLE satellites, USGS earthquakes, NASA FIRMS fires, submarine cables, etc.). See [`CLAUDE.md`](./CLAUDE.md) for engineering conventions and [`docs/PROVIDERS.md`](./docs/PROVIDERS.md) for the SDK tutorial.
 
 ---
 
@@ -59,8 +72,8 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 
 - **Milestone 1 (Completed):** Monorepo scaffolding, MapLibre GL JS v5 dark 3D globe + 3D buildings, Hono BFF + WebSocket hub, `DataLayerProvider` architecture, realistic `DEMO_MODE=true` telemetry (ADS-B aviation, AIS maritime, public cameras), layer controls, and entity inspector.
 - **Milestone 2 (Completed):** Live public OSINT feeds — ADSB.lol / OpenSky Network (BBOX queries, TTL caching, 429 backoff, live trail ring-buffer), AISStream WebSocket bridge (with `ShipStaticData` enrichment and honest DEMO fallback when no key is set), extensible public camera directory (`CAMERAS_CATALOG_PATH`), SSRF-guarded BFF media proxy, and HLS.js / snapshot modal player.
-- **Milestone 3 (Current):** Sun & Shadow chronolocation (`suncalc`, pinnable target, UTC date/time scrubbing, shadow and sunrise/sunset azimuth overlays, flat-ground estimate) and Esri World Imagery Wayback swipe comparator with a cached release catalog (`GET /api/wayback/releases`, bundled fallback in `DEMO_MODE`).
-- **Milestone 4:** Community provider SDK & reference plugin, URL permalinks, GeoJSON/snapshot export, performance hardening, CI/CD, and v1.0.0 release.
+- **Milestone 3 (Completed):** Sun & Shadow chronolocation (`suncalc`, pinnable target, UTC date/time scrubbing, shadow and sunrise/sunset azimuth overlays, flat-ground estimate) and Esri World Imagery Wayback swipe comparator with a cached release catalog (`GET /api/wayback/releases`, bundled fallback in `DEMO_MODE`).
+- **Milestone 4 (Completed — v1.0.0):** Community Provider SDK (`createPollingProvider`) & USGS Earthquakes reference plugin, Zod-validated URL permalinks, GeoJSON & non-blank PNG snapshot export, lazy route/vendor code-splitting performance hardening, CI/CD Docker build verification, and v1.0.0 release.
 
 ---
 
@@ -70,7 +83,7 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 - **Public & Open Data Only:** OpenArgos does not include, endorse, or support scrapers that bypass authentication, paywalls, rate limits, or access controls.
 - **No PII Harvesting / No Stalking:** Do not use this software to track private individuals, harass people, or violate privacy and data protection laws (such as GDPR or local telecommunications/surveillance regulations).
-- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, Esri World Imagery Wayback, and public webcam operators).
+- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, Esri World Imagery Wayback, and public webcam operators).
 
 ---
 

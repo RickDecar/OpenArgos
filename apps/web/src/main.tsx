@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './app/App';
+import { hydrateStoresFromUrl } from './features/permalink/usePermalinkSync';
+
+hydrateStoresFromUrl(window.location.search);
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

@@ -3,6 +3,11 @@ import maplibregl from 'maplibre-gl';
 import { waybackCatalogSchema, type WaybackCatalog } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { resolveApiBaseUrl } from '../../services/apiConfig';
+import {
+  attachBasemapReadiness,
+  type BasemapReadinessHandle,
+} from '../globe/tileReadiness';
+import { useWaybackStore } from './useWaybackStore';
 
 const ATTRIBUTION =
   'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
@@ -97,13 +102,15 @@ function SwipeMaps({
   const beforeRef = useRef<HTMLDivElement | null>(null);
   const afterRef = useRef<HTMLDivElement | null>(null);
   const mapsRef = useRef<maplibregl.Map[]>([]);
+  const readinessRef = useRef<BasemapReadinessHandle[]>([]);
   const urlsRef = useRef([beforeUrl, afterUrl]);
   urlsRef.current = [beforeUrl, afterUrl];
 
   useEffect(() => {
     if (!beforeRef.current || !afterRef.current) return;
     const { cameraPose } = useWorkbenchStore.getState();
-    const maps = [beforeRef.current, afterRef.current].map(
+    const containers = [beforeRef.current, afterRef.current];
+    const maps = containers.map(
       (container, i) =>
         new maplibregl.Map({
           container,
@@ -113,9 +120,13 @@ function SwipeMaps({
           maxPitch: 0,
           dragRotate: false,
           attributionControl: i === 1 ? { compact: true } : false,
+          canvasContextAttributes: { preserveDrawingBuffer: true },
         }),
     );
     mapsRef.current = maps;
+    readinessRef.current = maps.map((map, i) =>
+      attachBasemapReadiness(map, SOURCE_ID, containers[i] ?? null),
+    );
 
     let syncing = false;
     let moved = false;
@@ -147,6 +158,8 @@ function SwipeMaps({
     }
 
     return () => {
+      for (const handle of readinessRef.current) handle.dispose();
+      readinessRef.current = [];
       for (const map of maps) map.remove();
       mapsRef.current = [];
       if (moved) {
@@ -163,7 +176,10 @@ function SwipeMaps({
       const apply = () => {
         const source = map.getSource(SOURCE_ID) as
           maplibregl.RasterTileSource | undefined;
-        source?.setTiles([urlsRef.current[i] ?? '']);
+        if (source) {
+          readinessRef.current[i]?.reset();
+          source.setTiles([urlsRef.current[i] ?? '']);
+        }
       };
       if (map.getSource(SOURCE_ID)) {
         apply();
@@ -179,10 +195,20 @@ function SwipeMaps({
   return (
     <>
       <div className="absolute inset-0">
-        <div ref={beforeRef} className="h-full w-full" data-testid="wayback-before" />
+        <div
+          ref={beforeRef}
+          className="h-full w-full"
+          data-testid="wayback-before"
+          data-tiles-loaded="false"
+        />
       </div>
       <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${swipe}%)` }}>
-        <div ref={afterRef} className="h-full w-full" data-testid="wayback-after" />
+        <div
+          ref={afterRef}
+          className="h-full w-full"
+          data-testid="wayback-after"
+          data-tiles-loaded="false"
+        />
       </div>
       <SwipeHandle value={swipe} onChange={onSwipe} />
     </>
@@ -194,8 +220,12 @@ export function WaybackComparator() {
   const [catalog, setCatalog] = useState<WaybackCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [picked, setPicked] = useState<{ before?: number; after?: number }>({});
-  const [swipe, setSwipe] = useState(50);
+  const beforeReleaseNum = useWaybackStore((s) => s.beforeReleaseNum);
+  const afterReleaseNum = useWaybackStore((s) => s.afterReleaseNum);
+  const swipe = useWaybackStore((s) => s.swipe);
+  const setPicked = useWaybackStore((s) => s.setPicked);
+  const setSwipe = useWaybackStore((s) => s.setSwipe);
+  const setResolvedDates = useWaybackStore((s) => s.setResolvedDates);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,9 +251,16 @@ export function WaybackComparator() {
   }, [attempt]);
 
   const releases = catalog?.releases ?? [];
-  const after = releases.find((r) => r.releaseNum === picked.after) ?? releases[0];
+  const after = releases.find((r) => r.releaseNum === afterReleaseNum) ?? releases[0];
   const before =
-    releases.find((r) => r.releaseNum === picked.before) ?? releases[releases.length - 1];
+    releases.find((r) => r.releaseNum === beforeReleaseNum) ??
+    releases[releases.length - 1];
+
+  const resolvedBeforeDate = before?.date ?? null;
+  const resolvedAfterDate = after?.date ?? null;
+  useEffect(() => {
+    setResolvedDates(resolvedBeforeDate, resolvedAfterDate);
+  }, [resolvedBeforeDate, resolvedAfterDate, setResolvedDates]);
 
   if (!before || !after) {
     return (
@@ -252,7 +289,7 @@ export function WaybackComparator() {
       <select
         className="bg-slate-900"
         value={value}
-        onChange={(e) => setPicked((p) => ({ ...p, [side]: Number(e.target.value) }))}
+        onChange={(e) => setPicked(side, Number(e.target.value))}
       >
         {releases.map((r) => (
           <option key={r.releaseNum} value={r.releaseNum}>

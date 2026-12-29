@@ -321,7 +321,7 @@ export function createApp(
           ...options.safeUrlOptions,
         });
         const upstream = await options.fetchFn(pinned.url.toString(), {
-          headers: { Accept: 'image/*', 'User-Agent': 'OpenArgos/0.2' },
+          headers: { Accept: 'image/*', 'User-Agent': 'OpenArgos/1.0' },
           redirect: 'error',
           signal: AbortSignal.timeout(mediaTimeoutMs),
         });

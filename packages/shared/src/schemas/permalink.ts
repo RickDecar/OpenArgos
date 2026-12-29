@@ -1,0 +1,218 @@
+import { z } from 'zod';
+
+/** Supported workbench tool modes encoded in URL permalinks. */
+export const permalinkModeSchema = z.enum(['globe', 'chronolocation', 'wayback']);
+
+/** Supported MapLibre projections encoded in URL permalinks. */
+export const permalinkProjectionSchema = z.enum(['globe', 'mercator']);
+
+const layerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
+
+/** Full validated URL permalink state for OpenArgos. */
+export const permalinkStateSchema = z.object({
+  mode: permalinkModeSchema,
+  lon: z.number().finite().min(-180).max(180),
+  lat: z.number().finite().min(-90).max(90),
+  zoom: z.number().finite().min(0).max(22),
+  pitch: z.number().finite().min(0).max(75),
+  bearing: z.number().finite().min(-180).max(180),
+  projection: permalinkProjectionSchema,
+  buildings: z.boolean(),
+  disabledLayers: z.array(layerIdSchema).max(32),
+  chronoTarget: z
+    .object({
+      lon: z.number().finite().min(-180).max(180),
+      lat: z.number().finite().min(-90).max(90),
+    })
+    .nullable()
+    .optional(),
+  chronoTimeIso: z.string().datetime().optional(),
+  chronoHeightMeters: z.number().finite().min(0).max(1000).optional(),
+  waybackBefore: z.number().int().positive().nullable().optional(),
+  waybackAfter: z.number().int().positive().nullable().optional(),
+  waybackSwipe: z.number().int().min(0).max(100).optional(),
+});
+
+export type PermalinkState = z.infer<typeof permalinkStateSchema>;
+export type PartialPermalinkState = Partial<PermalinkState>;
+
+function parseFiniteNumber(raw: string | null): number | undefined {
+  if (raw === null || raw.trim() === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function parseIntStrict(raw: string | null): number | undefined {
+  if (raw === null || !/^\d+$/.test(raw.trim())) return undefined;
+  const n = Number(raw.trim());
+  return Number.isSafeInteger(n) ? n : undefined;
+}
+
+/**
+ * Parses URL query parameters into a validated `PartialPermalinkState`.
+ * Every parameter is validated independently via Zod so a single corrupt or out-of-range
+ * parameter is safely ignored without crashing the app or dropping valid sibling fields.
+ */
+export function parsePermalink(search: string): PartialPermalinkState {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const result: PartialPermalinkState = {};
+
+  const mode = permalinkModeSchema.safeParse(params.get('mode'));
+  if (mode.success) result.mode = mode.data;
+
+  const lon = z
+    .number()
+    .finite()
+    .min(-180)
+    .max(180)
+    .safeParse(parseFiniteNumber(params.get('lon')));
+  if (lon.success) result.lon = lon.data;
+
+  const lat = z
+    .number()
+    .finite()
+    .min(-90)
+    .max(90)
+    .safeParse(parseFiniteNumber(params.get('lat')));
+  if (lat.success) result.lat = lat.data;
+
+  const zoom = z
+    .number()
+    .finite()
+    .min(0)
+    .max(22)
+    .safeParse(parseFiniteNumber(params.get('z')));
+  if (zoom.success) result.zoom = zoom.data;
+
+  const pitch = z
+    .number()
+    .finite()
+    .min(0)
+    .max(75)
+    .safeParse(parseFiniteNumber(params.get('p')));
+  if (pitch.success) result.pitch = pitch.data;
+
+  const bearing = z
+    .number()
+    .finite()
+    .min(-180)
+    .max(180)
+    .safeParse(parseFiniteNumber(params.get('b')));
+  if (bearing.success) result.bearing = bearing.data;
+
+  const proj = permalinkProjectionSchema.safeParse(params.get('proj'));
+  if (proj.success) result.projection = proj.data;
+
+  const bld = params.get('bld');
+  if (bld === '0' || bld === 'false') result.buildings = false;
+  else if (bld === '1' || bld === 'true') result.buildings = true;
+
+  const offRaw = params.get('off');
+  if (offRaw !== null && offRaw.trim() !== '') {
+    const validIds = offRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => layerIdSchema.safeParse(s).success)
+      .slice(0, 32);
+    if (validIds.length > 0) {
+      result.disabledLayers = Array.from(new Set(validIds));
+    }
+  }
+
+  const clon = z
+    .number()
+    .finite()
+    .min(-180)
+    .max(180)
+    .safeParse(parseFiniteNumber(params.get('clon')));
+  const clat = z
+    .number()
+    .finite()
+    .min(-90)
+    .max(90)
+    .safeParse(parseFiniteNumber(params.get('clat')));
+  if (clon.success && clat.success) {
+    result.chronoTarget = { lon: clon.data, lat: clat.data };
+  }
+
+  const ctimeRaw = params.get('ctime');
+  if (ctimeRaw) {
+    const ctime = z.string().datetime().safeParse(ctimeRaw);
+    if (ctime.success) result.chronoTimeIso = ctime.data;
+  }
+
+  const ch = z
+    .number()
+    .finite()
+    .min(0)
+    .max(1000)
+    .safeParse(parseFiniteNumber(params.get('ch')));
+  if (ch.success) result.chronoHeightMeters = ch.data;
+
+  const wb = z
+    .number()
+    .int()
+    .positive()
+    .safeParse(parseIntStrict(params.get('wb')));
+  if (wb.success) result.waybackBefore = wb.data;
+
+  const wa = z
+    .number()
+    .int()
+    .positive()
+    .safeParse(parseIntStrict(params.get('wa')));
+  if (wa.success) result.waybackAfter = wa.data;
+
+  const ws = z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .safeParse(parseIntStrict(params.get('ws')));
+  if (ws.success) result.waybackSwipe = ws.data;
+
+  return result;
+}
+
+/**
+ * Serializes a validated `PermalinkState` into a deterministic URL query string (starting with `?`).
+ * Keeps URLs compact by omitting default values and mode-specific params when not active.
+ */
+export function serializePermalink(state: PermalinkState): string {
+  const valid = permalinkStateSchema.parse(state);
+  const params = new URLSearchParams();
+
+  params.set('mode', valid.mode);
+  params.set('lat', valid.lat.toFixed(4));
+  params.set('lon', valid.lon.toFixed(4));
+  params.set('z', valid.zoom.toFixed(2));
+  if (valid.pitch !== 0) params.set('p', String(Math.round(valid.pitch)));
+  if (valid.bearing !== 0) params.set('b', String(Math.round(valid.bearing)));
+  if (valid.projection !== 'globe') params.set('proj', valid.projection);
+  if (!valid.buildings) params.set('bld', '0');
+
+  if (valid.disabledLayers.length > 0) {
+    params.set('off', [...valid.disabledLayers].sort().join(','));
+  }
+
+  if (valid.mode === 'chronolocation' || valid.chronoTarget) {
+    if (valid.chronoTarget) {
+      params.set('clat', valid.chronoTarget.lat.toFixed(4));
+      params.set('clon', valid.chronoTarget.lon.toFixed(4));
+    }
+    if (valid.chronoTimeIso) {
+      params.set('ctime', valid.chronoTimeIso);
+    }
+    if (valid.chronoHeightMeters !== undefined) {
+      params.set('ch', String(Math.round(valid.chronoHeightMeters)));
+    }
+  }
+
+  if (valid.mode === 'wayback') {
+    if (valid.waybackBefore) params.set('wb', String(valid.waybackBefore));
+    if (valid.waybackAfter) params.set('wa', String(valid.waybackAfter));
+    if (valid.waybackSwipe !== undefined) params.set('ws', String(valid.waybackSwipe));
+  }
+
+  return `?${params.toString()}`;
+}

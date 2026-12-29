@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import { serve } from '@hono/node-server';
 import { loadEnv, loadRootDotenv, parseAllowedOrigins } from './config/env.js';
 import { createApp } from './app.js';
-import { ProviderRegistry } from './providers/registry.js';
+import { ProviderRegistry, registerCommunityProviders } from './providers/registry.js';
 import { AdsbAviationProvider } from './providers/opensky/adsb.provider.js';
 import { AisMaritimeProvider } from './providers/ais/ais.provider.js';
 import { PublicCamerasProvider } from './providers/cameras/cameras.provider.js';
@@ -46,6 +46,7 @@ async function main(): Promise<void> {
       catalogPath: env.CAMERAS_CATALOG_PATH,
     }),
   );
+  registerCommunityProviders(registry);
 
   await registry.startAll();
 

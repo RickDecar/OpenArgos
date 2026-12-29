@@ -1,0 +1,41 @@
+Actúa como un arquitecto de software principal especializado en aplicaciones geoespaciales web, sistemas en tiempo real y proyectos Open Source.
+
+Vamos a construir desde cero un proyecto Open Source llamado **OpenArgos** (nombre provisional): una plataforma web OSINT geoespacial ("un workbench de inteligencia abierta en el navegador") que unifica en una sola interfaz tres capacidades:
+
+1. **Live 3D Globe (Telemetría en tiempo real):**
+- Globo 3D interactivo en modo oscuro táctico con edificios 3D al hacer zoom.
+- Panel lateral de capas activables con contadores en vivo y filtros.
+- Capas iniciales de fuentes abiertas/públicas:
+- **Aviones (ADS-B):** OpenSky Network / ADSB.lol.
+- **Barcos (AIS):** AISStream (WebSocket) o fuente abierta equivalente.
+- **Cámaras públicas en directo:** agregador extensible (ej. feeds públicos de tráfico/webcams con reproductor embebido en modal o panel).
+- Panel de inspección de entidad al hacer clic (telemetría, coordenadas, historial de trayectoria reciente).
+
+2. **Sun & Shadow Chronolocation (Estilo SunCalc):**
+- Herramienta activable sobre cualquier punto del mapa/globo.
+- Cálculo astronómico en cliente (librería `suncalc`) para renderizar azimut solar, amanecer/atardecer, elevación y el vector/proyección de sombra de un edificio u objeto (altura configurable).
+- Selector de fecha y deslizador horario interactivo en tiempo real para verificar la hora de una fotografía.
+
+3. **Satellite Wayback Comparator (Estilo World Imagery Wayback):**
+- Modo de comparación temporal sobre las coordenadas actuales de la cámara.
+- Visor split-screen con barra deslizable (swipe) que compara dos fechas distintas consumiendo capas WMTS/XYZ públicas de Esri World Imagery Wayback (con selector de releases históricas).
+
+### Requisitos técnicos y de arquitectura
+- **Stack sugerido (puedes proponer mejoras justificadas antes de implementar):**
+- Frontend: React + TypeScript + Vite, Tailwind CSS, Zustand para estado global de cámara/capas/entidad seleccionada.
+- Motor cartográfico: **MapLibre GL JS** (con proyección `globe` + extrusión de edificios 3D OSM/OpenFreeMap) o **CesiumJS** — evalúa pros y contras de ambos para soportar las 3 herramientas con buen rendimiento y sin coste obligatorio de licencias.
+- Backend ligero (BFF / Proxy): Node.js + TypeScript (Hono o Fastify) para gestionar CORS, cachear peticiones a feeds públicos, normalizar esquemas GeoJSON y gestionar WebSockets hacia el frontend.
+- **Modo Demo / Offline-First:** incluir un generador de datos simulados realistas (`DEMO_MODE=true`) para que cualquier colaborador pueda ejecutar el proyecto con `pnpm dev` sin configurar API keys.
+- **Estándares Open Source:**
+- Arquitectura de proveedores desacoplada mediante una interfaz común `DataLayerProvider` para que la comunidad añada nuevas capas OSINT fácilmente (satélites TLE, alertas sísmicas USGS, incendios NASA FIRMS, cables submarinos, etc.).
+- Solo fuentes de datos públicas y abiertas; incluir sección de uso ético y legal en el README.
+- Configuración lista con `docker-compose.yml`, `.env.example`, ESLint/Prettier, Vitest y licencia MIT.
+
+### Qué necesito que hagas ahora (Paso 1)
+NO empieces a programar todo de golpe. Sigue este orden estricto:
+1. Analiza la decisión técnica principal (**MapLibre GL JS vs. CesiumJS**) para estas 3 funcionalidades y recomienda la mejor opción.
+2. Propón la estructura de carpetas del monorepo (`apps/web`, `apps/api`, `packages/shared`) y el contrato TypeScript base de `DataLayerProvider`.
+3. Define un roadmap en **4 hitos (Milestones)** desde el MVP funcional hasta la v1.0.
+4. Genera el archivo `CLAUDE.md` con las convenciones del proyecto, comandos y reglas de arquitectura para futuras sesiones.
+
+Preséntame primero el plan completo y espera mi confirmación antes de crear el scaffolding del Hito 1.

@@ -13,12 +13,13 @@ function hhmm(date: Date | null): string {
 
 /** Sun & Shadow controls and readouts for the selected point and UTC instant. */
 export function ChronolocationPanel() {
-  const cameraPose = useWorkbenchStore((s) => s.cameraPose);
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
   const { target, timeMs, objectHeightMeters } = useChronoStore();
   const { setTarget, setTimeMs, setObjectHeightMeters } = useChronoStore.getState();
+  // Only follow the camera while no point is pinned.
+  const followed = useWorkbenchStore((s) => (target ? null : s.cameraPose));
 
-  const { lon, lat } = target ?? cameraPose;
+  const { lon, lat } = target ?? followed ?? useWorkbenchStore.getState().cameraPose;
   const iso = new Date(timeMs).toISOString();
   const isoDate = iso.slice(0, 10);
   const dayStart = Date.parse(`${isoDate}T00:00:00Z`);

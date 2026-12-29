@@ -32,6 +32,7 @@ vi.mock('maplibre-gl', () => {
       this.on(event, handler);
     }
     addControl() {}
+    off() {}
     isStyleLoaded() {
       // Simulate MapLibre returning false while tiles / setData are busy (B8 / m4)
       return false;

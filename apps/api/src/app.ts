@@ -20,6 +20,7 @@ import {
   UpstreamTimeoutError,
   type SafeUrlOptions,
 } from './security/ssrf.js';
+import { createWaybackService } from './services/wayback.js';
 
 /** Optional runtime dependencies injectable into `createApp` for unit testing. */
 export interface CreateAppOptions {
@@ -35,8 +36,6 @@ interface CachedMedia {
   contentType: string;
   lastModified: string | null;
 }
-
-import { createWaybackService } from './services/wayback.js';
 
 const DEFAULT_MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB cap for proxied camera snapshots
 const DEFAULT_MEDIA_TIMEOUT_MS = 8_000;

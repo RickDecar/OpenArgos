@@ -1,5 +1,6 @@
 import {
   WAYBACK_TILE_PREFIX,
+  hasTilePlaceholders,
   type WaybackCatalog,
   type WaybackRelease,
 } from '@openargos/shared';
@@ -50,14 +51,12 @@ export function parseWaybackConfig(raw: unknown): WaybackRelease[] {
     const date = /\d{4}-\d{2}-\d{2}/.exec(title)?.[0];
     if (!Number.isInteger(releaseNum) || releaseNum <= 0 || !date) continue;
     if (!url.startsWith(WAYBACK_TILE_PREFIX)) continue;
-    releases.push({
-      releaseNum,
-      date,
-      tileUrlTemplate: url
-        .replace('{level}', '{z}')
-        .replace('{row}', '{y}')
-        .replace('{col}', '{x}'),
-    });
+    const tileUrlTemplate = url
+      .replace('{level}', '{z}')
+      .replace('{row}', '{y}')
+      .replace('{col}', '{x}');
+    if (!hasTilePlaceholders(tileUrlTemplate)) continue;
+    releases.push({ releaseNum, date, tileUrlTemplate });
   }
   return releases.sort((a, b) => b.date.localeCompare(a.date));
 }

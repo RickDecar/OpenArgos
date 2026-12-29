@@ -7,6 +7,7 @@ import { resolveApiBaseUrl } from '../../services/apiConfig';
 const ATTRIBUTION =
   'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 const SOURCE_ID = 'wayback';
+const CATALOG_TIMEOUT_MS = 10_000;
 
 function imageryStyle(tileUrl: string): maplibregl.StyleSpecification {
   return {
@@ -24,15 +25,74 @@ function imageryStyle(tileUrl: string): maplibregl.StyleSpecification {
   };
 }
 
+const KEY_STEP = 2;
+
+/** Draggable and keyboard-operable divider between both maps. */
+function SwipeHandle({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const set = (next: number) => onChange(Math.round(Math.min(100, Math.max(0, next))));
+
+  const fromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const bounds = e.currentTarget.parentElement?.getBoundingClientRect();
+    if (bounds && bounds.width > 0) {
+      set(((e.clientX - bounds.left) / bounds.width) * 100);
+    }
+  };
+
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label="Swipe position"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      className="absolute inset-y-0 flex w-6 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center"
+      style={{ left: `${value}%` }}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.focus();
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e);
+      }}
+      onKeyDown={(e) => {
+        const next = {
+          ArrowLeft: value - KEY_STEP,
+          ArrowRight: value + KEY_STEP,
+          Home: 0,
+          End: 100,
+        }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        set(next);
+      }}
+    >
+      <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-sky-400" />
+      <span className="pointer-events-none z-10 rounded-full border border-sky-300 bg-slate-950 px-1.5 py-1 font-mono text-xs text-sky-200">
+        ⇆
+      </span>
+    </div>
+  );
+}
+
 /** Two synchronised maps, the upper one clipped at the swipe position. */
 function SwipeMaps({
   beforeUrl,
   afterUrl,
   swipe,
+  onSwipe,
 }: {
   beforeUrl: string;
   afterUrl: string;
   swipe: number;
+  onSwipe: (value: number) => void;
 }) {
   const beforeRef = useRef<HTMLDivElement | null>(null);
   const afterRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +132,8 @@ function SwipeMaps({
         syncing = false;
       });
       source.on('moveend', () => {
+        // `jumpTo` on the peer map fires its own `moveend` synchronously.
+        if (syncing) return;
         const center = source.getCenter().wrap();
         const state = useWorkbenchStore.getState();
         // Pitch and bearing belong to the 3D globe and are preserved.
@@ -94,11 +156,22 @@ function SwipeMaps({
     };
   }, []);
 
+  const pendingRef = useRef(new WeakSet<maplibregl.Map>());
+
   useEffect(() => {
-    [beforeUrl, afterUrl].forEach((url, i) => {
-      const source = mapsRef.current[i]?.getSource(SOURCE_ID) as
-        maplibregl.RasterTileSource | undefined;
-      source?.setTiles([url]);
+    mapsRef.current.forEach((map, i) => {
+      const apply = () => {
+        const source = map.getSource(SOURCE_ID) as
+          maplibregl.RasterTileSource | undefined;
+        source?.setTiles([urlsRef.current[i] ?? '']);
+      };
+      if (map.getSource(SOURCE_ID)) {
+        apply();
+      } else if (!pendingRef.current.has(map)) {
+        // Style not ready yet: apply the latest selection once it is.
+        pendingRef.current.add(map);
+        map.once('style.load', apply);
+      }
     });
   }, [beforeUrl, afterUrl]);
 
@@ -111,11 +184,7 @@ function SwipeMaps({
       <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${swipe}%)` }}>
         <div ref={afterRef} className="h-full w-full" data-testid="wayback-after" />
       </div>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-0.5 bg-sky-400"
-        style={{ left: `${swipe}%` }}
-      />
+      <SwipeHandle value={swipe} onChange={onSwipe} />
     </>
   );
 }
@@ -131,6 +200,10 @@ export function WaybackComparator() {
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
+    const timer = window.setTimeout(() => {
+      setError('request timed out');
+      controller.abort();
+    }, CATALOG_TIMEOUT_MS);
     fetch(`${resolveApiBaseUrl()}/api/wayback/releases`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -139,8 +212,12 @@ export function WaybackComparator() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'network error');
-      });
-    return () => controller.abort();
+      })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [attempt]);
 
   const releases = catalog?.releases ?? [];
@@ -195,6 +272,7 @@ export function WaybackComparator() {
         beforeUrl={before.tileUrlTemplate}
         afterUrl={after.tileUrlTemplate}
         swipe={swipe}
+        onSwipe={setSwipe}
       />
       <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between">
         {selector('before', 'Left release', before.releaseNum)}
@@ -206,15 +284,6 @@ export function WaybackComparator() {
         </p>
         {selector('after', 'Right release', after.releaseNum)}
       </div>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={swipe}
-        aria-label="Swipe position"
-        className="absolute inset-x-[20%] bottom-10"
-        onChange={(e) => setSwipe(Number(e.target.value))}
-      />
     </section>
   );
 }

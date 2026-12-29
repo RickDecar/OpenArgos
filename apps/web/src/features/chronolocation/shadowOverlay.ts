@@ -60,10 +60,14 @@ export function buildOverlay(
 }
 
 /**
- * Draws the chronolocation overlay on an already loaded map and lets the user
- * pick the target by clicking. Returns a disposer.
+ * Draws the chronolocation overlay on a map whose style is loaded and lets the
+ * user pick the target by clicking.
  */
-export function attachShadowOverlay(map: maplibregl.Map): () => void {
+export function attachShadowOverlay(map: maplibregl.Map): {
+  /** Moves the overlay above layers added after it. */
+  raise: () => void;
+  dispose: () => void;
+} {
   const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
   const isActive = () => useWorkbenchStore.getState().activeMode === 'chronolocation';
@@ -136,8 +140,16 @@ export function attachShadowOverlay(map: maplibregl.Map): () => void {
   });
   render();
 
-  return () => {
-    unsubChrono();
-    unsubWorkbench();
+  return {
+    raise: () => {
+      for (const id of ['chrono-lines', 'chrono-target']) {
+        if (map.getLayer(id)) map.moveLayer(id);
+      }
+    },
+    dispose: () => {
+      map.off('click', onClick);
+      unsubChrono();
+      unsubWorkbench();
+    },
   };
 }

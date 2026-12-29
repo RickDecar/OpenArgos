@@ -32,7 +32,7 @@ export function GlobeViewport() {
     if (!containerRef.current) return;
 
     let disposed = false;
-    let detachShadowOverlay: (() => void) | null = null;
+    let shadowOverlay: ReturnType<typeof attachShadowOverlay> | null = null;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -107,6 +107,8 @@ export function GlobeViewport() {
         );
 
         map.on('click', symbolLayerId, (e) => {
+          // In other modes a click has its own meaning (e.g. pinning the sun target).
+          if (useWorkbenchStore.getState().activeMode !== 'globe') return;
           const hit = e.features?.[0];
           const entityId = hit?.properties?.id;
           if (typeof entityId === 'string') {
@@ -245,6 +247,8 @@ export function GlobeViewport() {
           state.buildings3dEnabled ? 'visible' : 'none',
         );
       }
+      // Attached here, not on `load`, so it does not wait for remote tiles.
+      shadowOverlay ??= attachShadowOverlay(map);
     });
 
     map.on('load', async () => {
@@ -291,7 +295,7 @@ export function GlobeViewport() {
       styleLoadedRef.current = true;
       layersReadyRef.current = true;
       syncSources();
-      detachShadowOverlay = attachShadowOverlay(map);
+      shadowOverlay?.raise();
     });
 
     // Throttled camera pose emission using wrapped longitude ([-180, 180])
@@ -316,12 +320,15 @@ export function GlobeViewport() {
 
     // Subscribe directly to Zustand outside React render loop (zero full-tree re-renders)
     const unsubStore = useWorkbenchStore.subscribe((state, prev) => {
+      // The globe is hidden behind the comparator: skip updates and catch up after.
       if (
-        state.layers !== prev.layers ||
-        state.layerData !== prev.layerData ||
-        state.enabledLayers !== prev.enabledLayers ||
-        state.layerFilters !== prev.layerFilters ||
-        state.selectedRef !== prev.selectedRef
+        state.activeMode !== 'wayback' &&
+        (prev.activeMode === 'wayback' ||
+          state.layers !== prev.layers ||
+          state.layerData !== prev.layerData ||
+          state.enabledLayers !== prev.enabledLayers ||
+          state.layerFilters !== prev.layerFilters ||
+          state.selectedRef !== prev.selectedRef)
       ) {
         syncSources();
       }
@@ -352,7 +359,7 @@ export function GlobeViewport() {
     return () => {
       disposed = true;
       unsubStore();
-      detachShadowOverlay?.();
+      shadowOverlay?.dispose();
       styleLoadedRef.current = false;
       layersReadyRef.current = false;
       registeredSet.clear();

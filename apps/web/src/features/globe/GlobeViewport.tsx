@@ -5,6 +5,7 @@ import { applyLayerFilters, type LayerDescriptor } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
+import { attachShadowOverlay } from '../chronolocation/shadowOverlay';
 
 const EMPTY_FC: FeatureCollection<Geometry, GeoJsonProperties> = {
   type: 'FeatureCollection',
@@ -31,6 +32,7 @@ export function GlobeViewport() {
     if (!containerRef.current) return;
 
     let disposed = false;
+    let detachShadowOverlay: (() => void) | null = null;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -289,6 +291,7 @@ export function GlobeViewport() {
       styleLoadedRef.current = true;
       layersReadyRef.current = true;
       syncSources();
+      detachShadowOverlay = attachShadowOverlay(map);
     });
 
     // Throttled camera pose emission using wrapped longitude ([-180, 180])
@@ -349,6 +352,7 @@ export function GlobeViewport() {
     return () => {
       disposed = true;
       unsubStore();
+      detachShadowOverlay?.();
       styleLoadedRef.current = false;
       layersReadyRef.current = false;
       registeredSet.clear();

@@ -7,17 +7,17 @@ import { CoordinateReadout } from '../features/globe/CoordinateReadout';
 import { LayerPanel } from '../features/layers/LayerPanel';
 import { EntityInspector } from '../features/inspector/EntityInspector';
 import { CameraFeedModal } from '../features/cameras/CameraFeedModal';
-import { ModePlaceholderModal } from './ModePlaceholderModal';
+import { ChronolocationPanel } from '../features/chronolocation/ChronolocationPanel';
+import { WaybackComparator } from '../features/wayback/WaybackComparator';
 
 const MODES: Array<{
   id: WorkbenchMode;
   label: string;
   icon: typeof Globe2;
-  badge?: string;
 }> = [
   { id: 'globe', label: 'Live 3D Globe', icon: Globe2 },
-  { id: 'chronolocation', label: 'Sun & Shadow', icon: Sun, badge: 'M3' },
-  { id: 'wayback', label: 'Wayback', icon: History, badge: 'M3' },
+  { id: 'chronolocation', label: 'Sun & Shadow', icon: Sun },
+  { id: 'wayback', label: 'Wayback', icon: History },
 ];
 
 function UtcClock() {
@@ -101,11 +101,6 @@ export function App() {
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{m.label}</span>
-                {m.badge && (
-                  <span className="rounded bg-slate-800 px-1 py-0.2 text-[9px] text-slate-400">
-                    {m.badge}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -150,7 +145,8 @@ export function App() {
           </div>
         )}
 
-        {activeMode !== 'globe' && <ModePlaceholderModal mode={activeMode} />}
+        {activeMode === 'chronolocation' && <ChronolocationPanel />}
+        {activeMode === 'wayback' && <WaybackComparator />}
 
         <CoordinateReadout />
       </main>

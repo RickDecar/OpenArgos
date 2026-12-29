@@ -27,6 +27,7 @@ export interface CreateAppOptions {
   safeUrlOptions?: SafeUrlOptions;
   mediaMaxBytes?: number;
   mediaTimeoutMs?: number;
+  waybackFetchFn?: typeof fetch;
 }
 
 interface CachedMedia {
@@ -34,6 +35,8 @@ interface CachedMedia {
   contentType: string;
   lastModified: string | null;
 }
+
+import { createWaybackService } from './services/wayback.js';
 
 const DEFAULT_MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB cap for proxied camera snapshots
 const DEFAULT_MEDIA_TIMEOUT_MS = 8_000;
@@ -129,6 +132,11 @@ export function createApp(
 ): Hono {
   const app = new Hono();
   const snapshotCache = new TtlCache<EntityCollection>(1000, 200);
+  const wayback = createWaybackService({
+    demoMode: env.DEMO_MODE,
+    fetchFn: options.waybackFetchFn,
+    onWarn: (message) => registry.getContext().logger.warn(message),
+  });
   const mediaCache = new TtlCache<CachedMedia>(30_000, 50);
   const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
   const mediaMaxBytes = options.mediaMaxBytes ?? DEFAULT_MAX_MEDIA_BYTES;
@@ -150,6 +158,8 @@ export function createApp(
       exposeHeaders: ['Last-Modified', 'X-Image-Updated'],
     }),
   );
+
+  app.get('/api/wayback/releases', async (c) => c.json(await wayback.getCatalog()));
 
   app.get('/api/health', async (c) => {
     const layers = await registry.listDescriptors();

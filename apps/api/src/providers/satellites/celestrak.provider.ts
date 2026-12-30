@@ -114,31 +114,24 @@ function stateAt(satrec: SatRec, timeMs: number) {
   return { lon, lat, altitudeKm, speedKmS };
 }
 
-/**
- * Propagates one element set with SGP4 to `timeMs` (UTC) and returns its ground
- * position, altitude and recent track, or `null` when it cannot be propagated.
- */
-export function toSatelliteFeature(
-  record: OmmRecord,
-  timeMs: number,
-  simulated: boolean,
-): GeoEntityFeature<SatelliteMetadata> | null {
-  let satrec: SatRec;
+function buildSatrec(record: OmmRecord): SatRec | null {
   try {
-    satrec = json2satrec(record as Parameters<typeof json2satrec>[0]);
+    return json2satrec(record as Parameters<typeof json2satrec>[0]);
   } catch {
     return null;
   }
-  const now = stateAt(satrec, timeMs);
-  if (!now) return null;
-  const ahead = stateAt(satrec, timeMs + 10_000);
+}
 
+/** Ground track over the 45 minutes before `timeMs` (UTC), oldest point first. */
+export function toSatelliteTrail(record: OmmRecord, timeMs: number): TrailPoint[] {
+  const satrec = buildSatrec(record);
+  if (!satrec) return [];
   const trail: TrailPoint[] = [];
   for (let minutes = TRAIL_MINUTES; minutes >= 0; minutes -= TRAIL_STEP_MINUTES) {
     const at = timeMs - minutes * 60_000;
     const past = stateAt(satrec, at);
     if (!past) continue;
-    // Four decimals (~11 m) keeps the periodic snapshot payload small.
+    // Four decimals (~11 m) is enough for a track drawn at orbital scale.
     trail.push({
       lon: Number(past.lon.toFixed(4)),
       lat: Number(past.lat.toFixed(4)),
@@ -146,6 +139,24 @@ export function toSatelliteFeature(
       timestamp: new Date(at).toISOString(),
     });
   }
+  return trail;
+}
+
+/**
+ * Propagates one element set with SGP4 to `timeMs` (UTC) and returns its ground
+ * position and altitude, or `null` when it cannot be propagated. The track is not
+ * included: it is served per entity to keep the periodic snapshot small.
+ */
+export function toSatelliteFeature(
+  record: OmmRecord,
+  timeMs: number,
+  simulated: boolean,
+): GeoEntityFeature<SatelliteMetadata> | null {
+  const satrec = buildSatrec(record);
+  if (!satrec) return null;
+  const now = stateAt(satrec, timeMs);
+  if (!now) return null;
+  const ahead = stateAt(satrec, timeMs + 10_000);
 
   const noradId = String(record.NORAD_CAT_ID);
   const feature = createPointEntityFeature<SatelliteMetadata>({
@@ -174,8 +185,6 @@ export function toSatelliteFeature(
       simulated,
     },
   });
-  if (!feature) return null;
-  feature.properties.trail = trail;
   return feature;
 }
 
@@ -198,6 +207,8 @@ export function createCelestrakSatellitesProvider(
 
   let elements: OmmRecord[] = [];
   let nextDownloadAt = 0;
+  /** Element sets behind the current snapshot, keyed by entity id. */
+  let propagated = new Map<string, OmmRecord>();
 
   async function downloadGroup(group: string, ctx: ProviderContext) {
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -240,13 +251,18 @@ export function createCelestrakSatellitesProvider(
 
   function propagateAll(records: readonly OmmRecord[], simulated: boolean) {
     const timeMs = now();
-    return records.flatMap((record) => {
+    const next = new Map<string, OmmRecord>();
+    const features = records.flatMap((record) => {
       const feature = toSatelliteFeature(record, timeMs, simulated);
-      return feature ? [feature] : [];
+      if (!feature) return [];
+      next.set(feature.properties.id, record);
+      return [feature];
     });
+    propagated = next;
+    return features;
   }
 
-  return createPollingProvider<SatelliteMetadata>({
+  const provider = createPollingProvider<SatelliteMetadata>({
     id: PROVIDER_ID,
     name: 'Satellites (TLE/GP)',
     description: 'Orbital positions propagated with SGP4 from public GP elements',
@@ -305,4 +321,15 @@ export function createCelestrakSatellitesProvider(
       return features;
     },
   });
+
+  return {
+    ...provider,
+    async fetchEntityDetail(entityId, ctx) {
+      const feature = (await provider.fetchEntityDetail?.(entityId, ctx)) ?? null;
+      const record = propagated.get(entityId);
+      if (!feature || !record) return feature;
+      const trail = toSatelliteTrail(record, Date.parse(feature.properties.timestamp));
+      return { ...feature, properties: { ...feature.properties, trail } };
+    },
+  };
 }

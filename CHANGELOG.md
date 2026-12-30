@@ -2,6 +2,12 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.2.0] - 2026-12-30
+
+### Changed
+
+- **Smaller satellite updates:** periodic snapshots no longer carry ground tracks. The track of the selected satellite is fetched from `GET /api/layers/:layerId/entities/:entityId`, so GeoJSON exports include a satellite track only for the selected one.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

@@ -1,4 +1,4 @@
-# OpenArgos `v1.1.0`
+# OpenArgos `v1.2.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,9 +8,9 @@
 
 ---
 
-## Key Capabilities (v1.1.0)
+## Key Capabilities (v1.2.0)
 
-- **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours), with orbit filters and a recent ground track. `DEMO_MODE` uses fictitious, clearly labelled objects.
+- **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours), with orbit filters and the ground track of the selected satellite, fetched on demand to keep periodic updates small. `DEMO_MODE` uses fictitious, clearly labelled objects.
 - **Place & Coordinate Search:** Decimal and DMS coordinates are parsed offline in the browser; place names go through `GET /api/geocode` (OpenStreetMap Nominatim, cached and rate limited to 1 request/s). `DEMO_MODE` answers from a small offline catalog.
 - **Geodesic Ruler:** Multi-point great-circle distance (m / km / nm) with initial bearing per segment.
 
@@ -79,6 +79,7 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 3 (Completed):** Sun & Shadow chronolocation (`suncalc`, pinnable target, UTC date/time scrubbing, shadow and sunrise/sunset azimuth overlays, flat-ground estimate) and Esri World Imagery Wayback swipe comparator with a cached release catalog (`GET /api/wayback/releases`, bundled fallback in `DEMO_MODE`).
 - **Milestone 4 (Completed — v1.0.0):** Community Provider SDK (`createPollingProvider`) & USGS Earthquakes reference plugin, Zod-validated URL permalinks, GeoJSON & non-blank PNG snapshot export, lazy route/vendor code-splitting performance hardening, CI/CD Docker build verification, and v1.0.0 release.
 - **Milestone 5 (v1.1.0):** Satellite layer (CelesTrak GP + SGP4), place/coordinate search, geodesic ruler, and layer filters in URL permalinks.
+- **Milestone 6 (v1.2.0):** Smaller satellite updates: tracks are served per selected entity.
 
 ---
 

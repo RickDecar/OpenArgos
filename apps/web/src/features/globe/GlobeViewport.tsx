@@ -6,7 +6,7 @@ import {
   unwrapLongitudes,
   type LayerDescriptor,
 } from '@openargos/shared';
-import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
@@ -237,7 +237,7 @@ export function GlobeViewport() {
           features: [selectedFeature],
         });
 
-        const trail = selectedFeature.properties.trail;
+        const trail = trailOf(state.selectedTrail, selectedFeature);
         const descriptor = state.layers.find(
           (l) => l.id === selectedFeature.properties.providerId,
         );
@@ -389,7 +389,8 @@ export function GlobeViewport() {
           state.layerData !== prev.layerData ||
           state.enabledLayers !== prev.enabledLayers ||
           state.layerFilters !== prev.layerFilters ||
-          state.selectedRef !== prev.selectedRef)
+          state.selectedRef !== prev.selectedRef ||
+          state.selectedTrail !== prev.selectedTrail)
       ) {
         syncSources();
       }

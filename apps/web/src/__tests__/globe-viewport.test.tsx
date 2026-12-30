@@ -187,6 +187,66 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
     useWorkbenchStore.setState({ activeMode: 'globe' });
   });
 
+  it('draws a track that arrives after the selection, without new layer data', async () => {
+    useWorkbenchStore.setState({
+      activeMode: 'globe',
+      layers: [ADSB_LAYER],
+      enabledLayers: { 'adsb-aviation': true },
+      layerData: {
+        'adsb-aviation': {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              id: 'a1',
+              geometry: { type: 'Point', coordinates: [0, 0] },
+              properties: {
+                id: 'a1',
+                providerId: 'adsb-aviation',
+                category: 'aviation',
+                label: 'A1',
+                timestamp: '2026-12-30T00:00:00.000Z',
+                sourceAttribution: 'test',
+                metadata: {},
+              },
+            },
+          ],
+        },
+      },
+    });
+    const view = render(<GlobeViewport />);
+    emitMapEvent('style.load');
+    emitMapEvent('load');
+    mapState.resolveIcons?.();
+    await waitFor(() => expect(mapState.sources.has('selected-trail')).toBe(true));
+
+    useWorkbenchStore
+      .getState()
+      .selectEntity({ layerId: 'adsb-aviation', entityId: 'a1' });
+    useWorkbenchStore.setState({
+      selectedTrail: {
+        layerId: 'adsb-aviation',
+        entityId: 'a1',
+        points: [0, 1].map((lon) => ({
+          lon,
+          lat: 0,
+          timestamp: '2026-12-30T00:00:00.000Z',
+        })),
+      },
+    });
+
+    expect(mapState.sources.get('selected-trail')?.setData).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        features: [
+          expect.objectContaining({
+            geometry: expect.objectContaining({ type: 'LineString' }),
+          }),
+        ],
+      }),
+    );
+    view.unmount();
+  });
+
   it('registers icons before creating dynamic symbol layers and inserts them below selected-halo-ring (R2)', async () => {
     render(<GlobeViewport />);
 

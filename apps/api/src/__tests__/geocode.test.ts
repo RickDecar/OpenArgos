@@ -1,3 +1,4 @@
+import { APP_USER_AGENT } from '@openargos/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createGeocodeService,
@@ -43,7 +44,7 @@ describe('geocoder', () => {
     expect(url.searchParams.get('q')).toBe('madrid&format=xml');
     expect(url.searchParams.get('format')).toBe('jsonv2');
     expect(fetchFn.mock.calls[0]?.[1]?.headers).toMatchObject({
-      'User-Agent': 'OpenArgos/1.1',
+      'User-Agent': APP_USER_AGENT,
     });
     expect(res.attribution).toContain('OpenStreetMap');
   });

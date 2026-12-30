@@ -7,6 +7,7 @@ import {
   type ServerWsMessage,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
+import { watchSelectedTrail } from './selectedTrail';
 import { resolveApiBaseUrl, resolveWsBaseUrl } from './apiConfig';
 
 /** Configuration overrides for `TelemetryClient` (useful in tests). */
@@ -28,6 +29,7 @@ export class TelemetryClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubStore: (() => void) | null = null;
   private disposed = false;
+  private unwatchTrail: (() => void) | null = null;
   private readonly wsUrl: string;
   private readonly apiUrl: string;
   private readonly reconnectDelayMs: number;
@@ -48,6 +50,8 @@ export class TelemetryClient {
   start(): void {
     this.disposed = false;
     this.attachStoreSubscription();
+    this.unwatchTrail?.();
+    this.unwatchTrail = watchSelectedTrail(this.apiUrl, this.fetchFn);
     void this.bootstrapRestCatalog();
     this.connect();
   }
@@ -213,6 +217,8 @@ export class TelemetryClient {
     this.disposed = true;
     this.unsubStore?.();
     this.unsubStore = null;
+    this.unwatchTrail?.();
+    this.unwatchTrail = null;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

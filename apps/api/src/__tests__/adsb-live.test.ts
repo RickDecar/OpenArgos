@@ -189,6 +189,8 @@ describe('Live ADS-B provider (H2, H3, H5, H6, H7, H8, H9)', () => {
   });
 
   it('keeps per-source backoff (H8) and per-zone stale cache with expiration (H7)', async () => {
+    // Only the clock is faked: an 80 ms expiry would otherwise race a cold test run.
+    vi.useFakeTimers({ toFake: ['Date'] });
     let failAll = false;
     const mockFetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
@@ -258,7 +260,7 @@ describe('Live ADS-B provider (H2, H3, H5, H6, H7, H8, H9)', () => {
 
     // 3. Now upstream fails completely -> both Zone A and Zone B return their own tracks as 'stale' (H7)
     failAll = true;
-    await new Promise((r) => setTimeout(r, 20));
+    vi.setSystemTime(Date.now() + 20);
     const staleMadrid = await provider.fetchSnapshot({ bbox: [-5, 39, -2, 42] }, ctx);
     const staleSydney = await provider.fetchSnapshot({ bbox: [150, -35, 152, -32] }, ctx);
     expect(staleMadrid.features[0]?.properties.label).toBe('IBE001');
@@ -267,12 +269,13 @@ describe('Live ADS-B provider (H2, H3, H5, H6, H7, H8, H9)', () => {
     expect(staleSydney.features[0]?.properties.status).toBe('stale');
 
     // 4. After staleMaxAgeMs elapses, expired tracks are purged
-    await new Promise((r) => setTimeout(r, 90));
+    vi.setSystemTime(Date.now() + 90);
     const expiredSydney = await provider.fetchSnapshot(
       { bbox: [150, -35, 152, -32] },
       ctx,
     );
     expect(expiredSydney.features).toHaveLength(0);
+    vi.useRealTimers();
   });
 
   it('bounds points and prunes stale tracks in TrailRingBuffer', () => {

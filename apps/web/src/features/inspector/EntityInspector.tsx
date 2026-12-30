@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LayerCategory } from '@openargos/shared';
-import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import {
   formatCoordDecimal,
   formatCoordDms,
@@ -53,12 +53,14 @@ export function EntityInspector() {
     );
   });
   const selectEntity = useWorkbenchStore((s) => s.selectEntity);
+  const selectedTrail = useWorkbenchStore((s) => s.selectedTrail);
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
   const openCameraModal = useWorkbenchStore((s) => s.openCameraModal);
 
   if (!selectedRef || !feature) return null;
 
   const props = feature.properties;
+  const trail = trailOf(selectedTrail, feature);
   const descriptor = layers.find((l) => l.id === props.providerId);
   const accentColor = descriptor?.styleHint.color ?? '#38bdf8';
 
@@ -195,13 +197,13 @@ export function EntityInspector() {
         )}
 
         {/* Recent Trail Summary */}
-        {props.trail && props.trail.length > 0 && (
+        {trail && trail.length > 0 && (
           <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-slate-400">
               <span className="flex items-center gap-1">
                 <Route className="h-3 w-3 text-sky-400" /> Recent Track History
               </span>
-              <span className="text-sky-300">{props.trail.length} pts</span>
+              <span className="text-sky-300">{trail.length} pts</span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">
               Track vector projected on globe. Latest fix:{' '}

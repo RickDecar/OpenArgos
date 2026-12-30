@@ -43,9 +43,25 @@ describe('CelesTrak satellites provider', () => {
     expect(feature.properties.metadata.altitudeKm).toBeGreaterThan(350);
     expect(feature.properties.metadata.altitudeKm).toBeLessThan(450);
     expect(feature.properties.metadata.speedKmS).toBeCloseTo(7.66, 1);
-    expect(feature.properties.trail?.length).toBeGreaterThan(10);
+    expect(feature.properties.trail).toBeUndefined();
     const [, lat] = (feature.geometry as { coordinates: number[] }).coordinates;
     expect(Math.abs(lat!)).toBeLessThanOrEqual(52);
+  });
+
+  it('serves the track per entity, not in the periodic snapshot', async () => {
+    const provider = createCelestrakSatellitesProvider({
+      fetchFn: vi.fn(ok),
+      now: () => NOW,
+    });
+    const { features } = await provider.fetchSnapshot({}, live);
+    expect(features.every((f) => f.properties.trail === undefined)).toBe(true);
+
+    const detail = await provider.fetchEntityDetail!('sat-25544', live);
+    expect(detail?.properties.trail).toHaveLength(16);
+    expect(detail?.properties.trail?.at(-1)?.timestamp).toBe(
+      detail?.properties.timestamp,
+    );
+    expect(await provider.fetchEntityDetail!('sat-1', live)).toBeNull();
   });
 
   it('rejects malformed records and non-array payloads', () => {

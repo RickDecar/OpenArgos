@@ -3,6 +3,7 @@ import type {
   EntityCollection,
   FilterValues,
   GeoEntityFeature,
+  TrailPoint,
   LayerDescriptor,
   ProviderHealth,
 } from '@openargos/shared';
@@ -54,6 +55,8 @@ export interface WorkbenchState {
   layerFilters: Record<string, FilterValues>;
   layerData: Record<string, EntityCollection>;
   selectedRef: SelectedEntityRef | null;
+  /** Track fetched on demand for layers whose snapshots do not carry one. */
+  selectedTrail: (SelectedEntityRef & { points: TrailPoint[] }) | null;
 
   cameraPose: CameraPose;
   flyToRequest: FlyToRequest | null;
@@ -82,6 +85,18 @@ export interface WorkbenchState {
   openCameraModal: (entity: GeoEntityFeature | null) => void;
 }
 
+/** Track of an entity: from its snapshot, or the one fetched for the selection. */
+export function trailOf(
+  selectedTrail: WorkbenchState['selectedTrail'],
+  feature: GeoEntityFeature,
+): TrailPoint[] | undefined {
+  if (feature.properties.trail) return feature.properties.trail;
+  return selectedTrail?.entityId === feature.properties.id &&
+    selectedTrail.layerId === feature.properties.providerId
+    ? selectedTrail.points
+    : undefined;
+}
+
 /** Global workbench Zustand store (layers populated dynamically from server catalog). */
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   activeMode: 'globe',
@@ -98,6 +113,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   layerFilters: {},
   layerData: {},
   selectedRef: null,
+  selectedTrail: null,
 
   cameraPose: {
     lon: 2.5,
@@ -206,7 +222,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       };
     }),
 
-  selectEntity: (selectedRef) => set({ selectedRef }),
+  selectEntity: (selectedRef) =>
+    set((state) => ({
+      selectedRef,
+      // A fetched track belongs to one selection and goes stale without it.
+      ...(selectedRef?.entityId === state.selectedRef?.entityId &&
+      selectedRef?.layerId === state.selectedRef?.layerId
+        ? {}
+        : { selectedTrail: null }),
+    })),
   setCameraPose: (cameraPose) => set({ cameraPose }),
   requestFlyTo: (target) =>
     set((state) => ({

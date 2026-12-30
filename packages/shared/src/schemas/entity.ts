@@ -215,3 +215,9 @@ export const layerSnapshotResponseSchema = z.object({
   data: entityCollectionSchema,
 });
 export type LayerSnapshotResponse = z.infer<typeof layerSnapshotResponseSchema>;
+
+/** Response of `GET /api/layers/:layerId/entities/:entityId`. */
+export const entityDetailResponseSchema = z.object({
+  layerId: z.string(),
+  entity: geoEntityFeatureSchema,
+});

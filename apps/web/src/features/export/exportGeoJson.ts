@@ -4,7 +4,7 @@ import {
   applyLayerFilters,
   type ProviderAttribution,
 } from '@openargos/shared';
-import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
 
 export interface ExportedGeoJsonMetadata {
@@ -76,12 +76,14 @@ export async function buildExportGeoJson(
     });
 
     for (const feature of filtered) {
+      const trail = trailOf(state.selectedTrail, feature);
       features.push({
         type: 'Feature',
         id: feature.id ?? feature.properties.id,
         geometry: feature.geometry,
         properties: {
           ...feature.properties,
+          ...(trail ? { trail } : {}),
           simulated,
           sourceLicense: layer.attribution.license,
           sourceUrl: layer.attribution.url,

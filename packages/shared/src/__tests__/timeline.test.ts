@@ -329,5 +329,48 @@ describe('ClientHistoryBuffer 24h continuity (B1), out-of-order SGP4 tracks (I2)
 
     expect(coverage.trackEntityCount).toBe(10_000);
     expect(elapsedMs).toBeLessThan(50);
+
+    // Static infrastructure layers (e.g. OSM submarine cables) must not pollute event coverage (m2)
+    const infraLayer: LayerDescriptor = {
+      ...layerDesc,
+      id: 'osm-submarine-cables',
+      name: 'Submarine Cables (OSM)',
+      category: 'infrastructure',
+      transport: 'poll',
+      styleHint: { color: '#14b8a6', icon: 'cable' },
+    };
+    const infraCoverage = computeTimelineCoverage(
+      new ClientHistoryBuffer(),
+      [infraLayer],
+      { 'osm-submarine-cables': true },
+      {
+        'osm-submarine-cables': {
+          features: [
+            {
+              type: 'Feature',
+              id: 'osm-cable-1',
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [-5, 36],
+                  [5, 43],
+                ],
+              },
+              properties: {
+                id: 'osm-cable-1',
+                providerId: 'osm-submarine-cables',
+                category: 'infrastructure',
+                label: 'Cable',
+                timestamp: new Date(BASE_MS).toISOString(),
+                sourceAttribution: '© OpenStreetMap contributors, ODbL',
+                metadata: {},
+              },
+            },
+          ],
+        },
+      },
+    );
+    expect(infraCoverage.eventEarliestMs).toBeNull();
+    expect(infraCoverage.eventLatestMs).toBeNull();
   });
 });

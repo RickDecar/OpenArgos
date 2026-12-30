@@ -50,7 +50,10 @@ function projectSingleAtPlayback(
     };
   }
 
-  if (feature.properties.category === 'cameras') {
+  if (
+    feature.properties.category === 'cameras' ||
+    feature.properties.category === 'infrastructure'
+  ) {
     return feature;
   }
 
@@ -105,7 +108,12 @@ export function resolveVisibleLayerFeatures(
   if (timeline.open) {
     const cutoffMs = nowMs - windowMs;
     const windowed = rawFeatures.filter((feature) => {
-      if (feature.properties.category === 'cameras') return true;
+      if (
+        feature.properties.category === 'cameras' ||
+        feature.properties.category === 'infrastructure'
+      ) {
+        return true;
+      }
       if (layer.capabilities.supportsTrails) return true;
       const t = Date.parse(feature.properties.timestamp);
       return Number.isFinite(t) && t >= cutoffMs;

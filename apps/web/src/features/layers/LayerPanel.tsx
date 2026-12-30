@@ -2,6 +2,7 @@ import { memo } from 'react';
 import {
   AlertTriangle,
   Building2,
+  Cable,
   Camera,
   ChevronLeft,
   ChevronRight,
@@ -24,7 +25,13 @@ import {
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
 import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
-import { useT } from '../../i18n/useLocaleStore';
+import { useLocaleStore, useT } from '../../i18n/useLocaleStore';
+import {
+  localizeFilterLabel,
+  localizeFilterOption,
+  localizeHealthStatus,
+  localizeLayerName,
+} from '../../i18n/layerI18n';
 
 const PRESET_VIEWS = [
   { label: 'Europe', lon: 4.5, lat: 46.2, zoom: 4.3, pitch: 24, bearing: 0 },
@@ -47,6 +54,8 @@ function CategoryIcon({ category, color }: { category: LayerCategory; color: str
       return <Satellite {...props} />;
     case 'hazards':
       return <AlertTriangle {...props} />;
+    case 'infrastructure':
+      return <Cable {...props} />;
     default:
       return <Layers {...props} />;
   }
@@ -55,9 +64,11 @@ function CategoryIcon({ category, color }: { category: LayerCategory; color: str
 function HealthBadge({
   status,
   message,
+  label,
 }: {
   status: LayerDescriptor['health']['status'];
   message?: string;
+  label: string;
 }) {
   const styles: Record<LayerDescriptor['health']['status'], string> = {
     ok: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
@@ -70,7 +81,7 @@ function HealthBadge({
       title={message ?? status}
       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${styles[status]}`}
     >
-      {status}
+      {label}
     </span>
   );
 }
@@ -90,7 +101,10 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
   const tlMode = useTimelineStore((s) => s.mode);
   const tlWindow = useTimelineStore((s) => s.window);
   const tlCursorMs = useTimelineStore((s) => s.cursorMs);
+  const locale = useLocaleStore((s) => s.locale);
   const t = useT();
+  const displayName = localizeLayerName(layer, locale);
+  const statusLabel = localizeHealthStatus(layer.health.status, locale);
 
   const rawFeatures = collection?.features ?? [];
   const visibleCount = resolveVisibleLayerFeatures(layer, rawFeatures, filters, {
@@ -120,9 +134,13 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate text-xs font-semibold text-slate-100">
-                {layer.name}
+                {displayName}
               </span>
-              <HealthBadge status={layer.health.status} message={layer.health.message} />
+              <HealthBadge
+                status={layer.health.status}
+                message={layer.health.message}
+                label={statusLabel}
+              />
             </div>
             <p className="mt-0.5 font-mono text-[10px] text-slate-400">
               {visibleCount} / {Math.max(rawFeatures.length, visibleCount)}{' '}
@@ -136,6 +154,14 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                 {layer.health.message}
               </p>
             )}
+            {enabled && (
+              <p
+                className="mt-0.5 truncate font-mono text-[9px] text-slate-500"
+                title={`${layer.attribution.name} (${layer.attribution.license})`}
+              >
+                {layer.attribution.name}
+              </p>
+            )}
           </div>
         </div>
 
@@ -143,7 +169,11 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
           type="button"
           role="switch"
           aria-checked={enabled}
-          aria-label={`Toggle ${layer.name} layer`}
+          aria-label={
+            locale === 'es'
+              ? `Alternar capa ${displayName}`
+              : `Toggle ${displayName} layer`
+          }
           onClick={() => toggleLayer(layer.id)}
           className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
             enabled ? 'bg-sky-500' : 'bg-slate-700'
@@ -167,7 +197,11 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
             {hasActiveFilters && (
               <button
                 type="button"
-                aria-label={`Reset filters for ${layer.name}`}
+                aria-label={
+                  locale === 'es'
+                    ? `Restablecer filtros de ${displayName}`
+                    : `Reset filters for ${displayName}`
+                }
                 onClick={() => resetLayerFilters(layer.id)}
                 className="flex items-center gap-1 text-[10px] text-sky-400 hover:text-sky-300"
               >
@@ -178,16 +212,21 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
 
           {layer.filters.map((f) => {
             const val = filters?.[f.id];
+            const filterLabel = localizeFilterLabel(layer.id, f, locale);
             if (f.type === 'search') {
               return (
                 <input
                   key={f.id}
                   type="text"
                   maxLength={MAX_FILTER_TEXT}
-                  aria-label={f.label}
+                  aria-label={filterLabel}
                   value={typeof val === 'string' ? val : ''}
                   onChange={(e) => setLayerFilter(layer.id, f.id, e.target.value)}
-                  placeholder={`Filter ${f.label}...`}
+                  placeholder={
+                    locale === 'es'
+                      ? `Filtrar ${filterLabel}...`
+                      : `Filter ${filterLabel}...`
+                  }
                   className="w-full rounded border border-slate-700/80 bg-slate-950/90 px-2 py-1 font-mono text-[11px] text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                 />
               );
@@ -200,7 +239,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                     htmlFor={`${layer.id}-${f.id}`}
                     className="text-[11px] text-slate-400"
                   >
-                    {f.label}
+                    {filterLabel}
                   </label>
                   <select
                     id={`${layer.id}-${f.id}`}
@@ -210,7 +249,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                   >
                     {f.options.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {localizeFilterOption(layer.id, f.id, opt, locale)}
                       </option>
                     ))}
                   </select>
@@ -223,7 +262,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
               return (
                 <div key={f.id} className="space-y-1">
                   <div className="flex justify-between font-mono text-[10px] text-slate-400">
-                    <label htmlFor={`${layer.id}-${f.id}`}>{f.label}</label>
+                    <label htmlFor={`${layer.id}-${f.id}`}>{filterLabel}</label>
                     <span className="text-sky-300">
                       {numVal} {f.unit ?? ''}
                     </span>
@@ -251,7 +290,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                   key={f.id}
                   className="flex cursor-pointer items-center justify-between text-[11px] text-slate-300"
                 >
-                  <span>{f.label}</span>
+                  <span>{filterLabel}</span>
                   <input
                     type="checkbox"
                     checked={checked}

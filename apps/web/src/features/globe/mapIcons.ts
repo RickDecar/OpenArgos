@@ -66,6 +66,12 @@ const ICON_SVGS: Record<LayerStyleHint['icon'], string> = {
       <circle cx="16" cy="16" r="13" fill="#4ade80" fill-opacity="0.25"/>
       <circle cx="16" cy="16" r="6" fill="#4ade80" stroke="#020617" stroke-width="1.5"/>
     </svg>`,
+  cable: `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+      <path d="M4 22 C10 10, 22 22, 28 10" fill="none" stroke="#14b8a6" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="4" cy="22" r="3" fill="#14b8a6" stroke="#020617" stroke-width="1.3"/>
+      <circle cx="28" cy="10" r="3" fill="#14b8a6" stroke="#020617" stroke-width="1.3"/>
+    </svg>`,
   dot: `
     <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
       <circle cx="16" cy="16" r="8" fill="#38bdf8" stroke="#020617" stroke-width="2"/>

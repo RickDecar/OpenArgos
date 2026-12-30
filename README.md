@@ -1,4 +1,4 @@
-# OpenArgos `v2.2.0`
+# OpenArgos `v2.3.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,7 +8,10 @@
 
 ---
 
-## Key Capabilities (v2.2.0)
+## Key Capabilities (v2.3.0)
+
+- **OpenStreetMap Submarine Cables Layer (`osm-submarine-cables`, ODbL 1.0):** Zero-key open infrastructure layer querying OpenStreetMap Overpass API on a polite 6-hour TTL with optional atomic disk cache (`OSM_CABLES_CACHE_PATH`), antimeridian-split `LineString`/`MultiLineString` rendering on the 3D globe, midpoint inspection, region/operator filters, and honest `[DEMO]` offline fixtures.
+- **Full ES/EN Layer & Filter Localization:** Complete English/Spanish translations for all 8 built-in layer names, filter labels, placeholders, `<select>` options, category headers, and health badges, with transparent fallback to descriptor strings for third-party community plugins while keeping `DEMO`/`SIMULATED` and upstream attributions intact.
 
 - **Local Analyst Layer Import, Saved Sessions & Investigation Bundles (`W` shortcut):** 100% browser-local GeoJSON, KML, and GPX import (real browser `DOMParser`, zero server uploads, 5 MB / 5,000 features / 50,000 vertices / nesting depth caps, XXE/XSS/prototype-pollution hardening), visually distinct map styling & `LOCAL IMPORT` inspector provenance (preserving `DEMO` provenance when re-importing simulated exports), named `localStorage` sessions with Merge/Replace/Cancel protection (no silent overwrites), and portable Zod-validated Investigation Bundles (`.json`).
 
@@ -128,7 +131,7 @@ Ports 4000 and 5173 must be free (stop `pnpm dev` first). Rendering uses softwar
 - **Milestone 11 (v2.0.0):** Playwright end-to-end suite (`pnpm test:e2e`) running in GitHub Actions CI.
 - **Milestone 12.1 (v2.1.0):** Timeline & Playback — temporal window filter (`1h / 6h / 24h`), trajectory playback scrubber with bounded client history, antimeridian/gap-safe interpolation, honest coverage readout, and coherent permalink/GeoJSON/PNG playback support.
 - **Milestone 12.2 (v2.2.0):** Analyst Layer Import & Saved Sessions — 100% browser-local GeoJSON / KML / GPX import (real `DOMParser`, vertex/depth/XXE/prototype-pollution limits, zero network uploads), visually distinct local layer provenance in map/inspector/GeoJSON/PNG (preserving `DEMO` provenance), named `localStorage` sessions with Merge/Replace protection, and portable Investigation Bundle export/re-import.
-- **Milestone 12.3 (Planned — v2.3.0):** New Open OSINT Layers & Full Layer i18n — zero-key public infrastructure/sensor layers (e.g., OpenStreetMap ODbL submarine cables / open sensors) plus complete ES/EN localization for layer names and filters.
+- **Milestone 12.3 (v2.3.0):** OpenStreetMap ODbL Submarine Cables Layer & Full Layer i18n — zero-key `osm-submarine-cables` open infrastructure provider (Overpass API, 6-hour TTL, optional disk cache, dynamic `LineString`/`MultiLineString` globe rendering, honest `[DEMO]` fixtures) plus complete ES/EN localization for all built-in layer names, filters, options, and categories.
 - **Milestone 12.4 (Planned — v2.4.0):** Production Hardening & Observability — `docker-compose.prod.yml` with TLS reverse proxy, configurable BFF rate limiting, diagnostics/metrics endpoint, and installable offline-ready PWA support.
 
 ---

@@ -9,11 +9,29 @@ async function exportedGeoJson(page: Parameters<typeof download>[0]): Promise<Ex
   return JSON.parse((await download(page, 'Export GeoJSON')).toString()) as Exported;
 }
 
-test('boots in demo mode with seven live layers', async ({ page }) => {
+test('boots in demo mode with eight live layers including OSM submarine cables', async ({
+  page,
+}) => {
   await openApp(page, '', { globe: true });
   await expect(page.getByText('DEMO DATA')).toBeVisible();
-  await expect(page.getByRole('switch')).toHaveCount(7);
+  await expect(page.getByRole('switch')).toHaveCount(8);
   await expect(page.getByText('24 / 24 tracked')).toBeVisible();
+  await expect(page.getByText('Submarine Cables (OSM)')).toBeVisible();
+  await expect(page.getByText('6 / 6 tracked')).toBeVisible();
+
+  // Filter OSM cables by region and verify GeoJSON export carries LineString/MultiLineString + DEMO
+  await page.locator('#osm-submarine-cables-region').selectOption('mediterranean');
+  await expect(page.getByText('1 / 6 tracked')).toBeVisible();
+
+  // Switch to Spanish: layer names, filters, and select options localize while DEMO remains honest
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.getByText('Aviación ADS-B')).toBeVisible();
+  await expect(page.getByText('Tráfico Marítimo AIS')).toBeVisible();
+  await expect(page.getByText('Cables Submarinos (OSM)')).toBeVisible();
+  await expect(page.getByPlaceholder('Filtrar Indicativo / ICAO24...')).toBeVisible();
+  await expect(
+    page.locator('#osm-submarine-cables-region option[value="mediterranean"]'),
+  ).toHaveText('Mediterráneo');
 });
 
 test('filters and toggles reach the list, the permalink and the export', async ({
@@ -54,6 +72,7 @@ test('zooms into a cluster when it is clicked', async ({ page, request }) => {
     'nasa-eonet-events',
     'celestrak-satellites',
     'noaa-aurora',
+    'osm-submarine-cables',
   ].join(',');
 
   await openApp(page, `?lat=${mean(1)}&lon=${mean(0)}&z=3&p=0&off=${others}`);

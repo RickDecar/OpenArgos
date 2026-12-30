@@ -275,6 +275,7 @@ const telemetrySummarySchema = z
             name: z.string().min(1).max(120),
             status: z.enum(['ok', 'degraded', 'offline', 'demo']),
             simulated: z.boolean(),
+            attribution: z.string().max(160).optional(),
           })
           .strict(),
       )

@@ -311,7 +311,9 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
 
     // Include EVERY visible source without slicing/dropping any provider
     const sourceLabels = visibleLayers.map((l) =>
-      l.health.status === 'demo' ? `${l.name} [SIMULATED DEMO]` : l.attribution.name,
+      l.health.status === 'demo'
+        ? `${l.name} [SIMULATED DEMO] (${l.attribution.name})`
+        : l.attribution.name,
     );
     for (const imp of visibleImported) {
       sourceLabels.push(

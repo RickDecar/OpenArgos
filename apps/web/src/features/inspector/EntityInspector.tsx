@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Cable,
   Camera,
   Compass,
   Crosshair,
@@ -20,7 +21,8 @@ import { useTimelineStore } from '../timeline/useTimelineStore';
 import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { clientHistoryBuffer } from '../timeline/historyRecorder';
 import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
-import { useT } from '../../i18n/useLocaleStore';
+import { useLocaleStore, useT } from '../../i18n/useLocaleStore';
+import { localizeCategory } from '../../i18n/layerI18n';
 import {
   formatCoordDecimal,
   formatCoordDms,
@@ -40,6 +42,8 @@ function resolveCategoryIcon(category: LayerCategory) {
       return Satellite;
     case 'hazards':
       return AlertTriangle;
+    case 'infrastructure':
+      return Cable;
     default:
       return Layers;
   }
@@ -96,6 +100,7 @@ export function EntityInspector() {
   const selectedTrail = useWorkbenchStore((s) => s.selectedTrail);
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
   const openCameraModal = useWorkbenchStore((s) => s.openCameraModal);
+  const locale = useLocaleStore((s) => s.locale);
   const t = useT();
 
   if (selectedImportedRef && !selectedRef) {
@@ -228,7 +233,19 @@ export function EntityInspector() {
     : null;
 
   const coords =
-    feature.geometry.type === 'Point' ? feature.geometry.coordinates : [0, 0];
+    feature.geometry.type === 'Point'
+      ? feature.geometry.coordinates
+      : feature.geometry.type === 'LineString' && feature.geometry.coordinates.length > 0
+        ? feature.geometry.coordinates[
+            Math.floor(feature.geometry.coordinates.length / 2)
+          ]!
+        : feature.geometry.type === 'MultiLineString' &&
+            feature.geometry.coordinates[0] &&
+            feature.geometry.coordinates[0].length > 0
+          ? feature.geometry.coordinates[0][
+              Math.floor(feature.geometry.coordinates[0].length / 2)
+            ]!
+          : [0, 0];
   const lon = coords[0] ?? 0;
   const lat = coords[1] ?? 0;
 
@@ -258,7 +275,7 @@ export function EntityInspector() {
           </div>
           <div>
             <span className="font-mono text-[10px] uppercase tracking-widest text-slate-400">
-              {props.category} // {props.id}
+              {localizeCategory(props.category, locale)} // {props.id}
             </span>
             <h3 className="text-sm font-bold tracking-wide text-slate-100">
               {props.label}

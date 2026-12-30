@@ -55,6 +55,7 @@ export async function buildInvestigationBundle(
         name: s.name.slice(0, 120),
         status: s.status,
         simulated: s.simulated,
+        attribution: s.attribution.name.slice(0, 160),
       })),
     },
   };

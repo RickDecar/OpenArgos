@@ -2,6 +2,14 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [2.3.0] - 2026-12-30
+
+### Added
+
+- **OpenStreetMap Submarine Cables Layer (`osm-submarine-cables`, ODbL 1.0):** Zero-key open infrastructure provider built on `createPollingProvider` querying OpenStreetMap Overpass API on a polite 6-hour TTL (`User-Agent: OpenArgos/2.3`, 6 MB response cap, 250 cable cap, 200 vertex/cable decimation, optional atomic disk cache via `OSM_CABLES_CACHE_PATH`, and antimeridian splitting into RFC 7946 `MultiLineString`), with honest `[DEMO]` offline fixtures.
+- **Generic `LineString` / `MultiLineString` Dynamic Layer Rendering:** `GlobeViewport` now automatically renders clickable dynamic line layers for any linear OSINT provider without hardcoded IDs, highlights selected lines cleanly, and computes line midpoints in `EntityInspector`.
+- **Full ES/EN Layer & Filter Localization (`layerI18n.ts`):** Deterministic English/Spanish translations for all 8 built-in layers, filter labels, placeholders, `<select>` options, category headers, and status badges with transparent fallback for unknown community plugins.
+
 ## [2.2.0] - 2026-12-30
 
 ### Added

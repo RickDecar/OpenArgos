@@ -303,7 +303,12 @@ export class ClientHistoryBuffer {
   /** Records a feature's bundled `trail` (if any), metadata snapshot, and current observation. */
   recordFeature(layerId: string, feature: GeoEntityFeature, nowMs = Date.now()): void {
     if (feature.geometry.type !== 'Point') return;
-    if (feature.properties.category === 'cameras') return;
+    if (
+      feature.properties.category === 'cameras' ||
+      feature.properties.category === 'infrastructure'
+    ) {
+      return;
+    }
 
     const entityId = feature.properties.id;
     const k = ClientHistoryBuffer.key(layerId, entityId);
@@ -866,7 +871,12 @@ export function computeTimelineCoverage(
 
     const features = layerData[layer.id]?.features ?? [];
     for (const feat of features) {
-      if (feat.properties.category === 'cameras') continue;
+      if (
+        feat.properties.category === 'cameras' ||
+        feat.properties.category === 'infrastructure'
+      ) {
+        continue;
+      }
       if (history.hasTrack(layer.id, feat.properties.id)) continue;
       const t = Date.parse(feat.properties.timestamp);
       if (Number.isFinite(t)) {

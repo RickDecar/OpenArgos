@@ -173,6 +173,7 @@ export function GlobeViewport() {
       layerDisposers.get(layerId)?.();
       layerDisposers.delete(layerId);
       for (const id of [
+        `${layerId}-lines`,
         `${layerId}-symbols`,
         `${layerId}-cluster-count`,
         `${layerId}-clusters`,
@@ -184,11 +185,29 @@ export function GlobeViewport() {
       layerClusterState.delete(layerId);
     };
 
-    const ensureDynamicLayer = (layer: LayerDescriptor, clusteringEnabled: boolean) => {
+    const ensureDynamicLayer = (
+      layer: LayerDescriptor,
+      clusteringEnabled: boolean,
+      hasLines = false,
+    ) => {
       const clustered = Boolean(layer.styleHint.clusterable && clusteringEnabled);
+      const lineLayerId = `${layer.id}-lines`;
+      const beforeId = map.getLayer(SELECTION_SYMBOL_LAYER_ID)
+        ? SELECTION_SYMBOL_LAYER_ID
+        : map.getLayer(SELECTION_HALO_LAYER_ID)
+          ? SELECTION_HALO_LAYER_ID
+          : undefined;
+
       if (registeredLayerIdsRef.current.has(layer.id)) {
-        if (layerClusterState.get(layer.id) === clustered) return;
-        teardownDynamicLayer(layer.id);
+        if (layerClusterState.get(layer.id) === clustered) {
+          if (hasLines && !clustered && !map.getLayer(lineLayerId)) {
+            teardownDynamicLayer(layer.id);
+          } else {
+            return;
+          }
+        } else {
+          teardownDynamicLayer(layer.id);
+        }
       }
       if (!map.getSource(layer.id)) {
         map.addSource(layer.id, {
@@ -204,11 +223,6 @@ export function GlobeViewport() {
         });
       }
 
-      const beforeId = map.getLayer(SELECTION_SYMBOL_LAYER_ID)
-        ? SELECTION_SYMBOL_LAYER_ID
-        : map.getLayer(SELECTION_HALO_LAYER_ID)
-          ? SELECTION_HALO_LAYER_ID
-          : undefined;
       const cleanupCallbacks: Array<() => void> = [];
 
       if (clustered) {
@@ -292,6 +306,55 @@ export function GlobeViewport() {
         }
       }
 
+      if (hasLines && !clustered && !map.getLayer(lineLayerId)) {
+        map.addLayer(
+          {
+            id: lineLayerId,
+            type: 'line',
+            source: layer.id,
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: {
+              'line-cap': 'round',
+              'line-join': 'round',
+            },
+            paint: {
+              'line-color': layer.styleHint.color,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 2, 1.8, 8, 3.2],
+              'line-opacity': 0.82,
+            },
+          },
+          beforeId,
+        );
+        const onLineClick = (e: maplibregl.MapLayerMouseEvent) => {
+          if (useWorkbenchStore.getState().activeMode !== 'globe') return;
+          if (isToolActive()) return;
+          const hit = e.features?.[0];
+          const entityId = hit?.properties?.id;
+          if (typeof entityId === 'string') {
+            useWorkbenchStore.getState().selectEntity({
+              layerId: layer.id,
+              entityId,
+            });
+          }
+        };
+        const onLineEnter = () => {
+          if (isToolActive()) return;
+          map.getCanvas().style.cursor = 'pointer';
+        };
+        const onLineLeave = () => {
+          if (isToolActive()) return;
+          map.getCanvas().style.cursor = '';
+        };
+        map.on('click', lineLayerId, onLineClick);
+        map.on('mouseenter', lineLayerId, onLineEnter);
+        map.on('mouseleave', lineLayerId, onLineLeave);
+        cleanupCallbacks.push(() => {
+          map.off('click', lineLayerId, onLineClick);
+          map.off('mouseenter', lineLayerId, onLineEnter);
+          map.off('mouseleave', lineLayerId, onLineLeave);
+        });
+      }
+
       const symbolLayerId = `${layer.id}-symbols`;
       if (!map.getLayer(symbolLayerId)) {
         const iconName = `icon-${layer.styleHint.icon}`;
@@ -301,7 +364,9 @@ export function GlobeViewport() {
             id: symbolLayerId,
             type: 'symbol',
             source: layer.id,
-            ...(clustered ? { filter: ['!', ['has', 'point_count']] } : {}),
+            filter: clustered
+              ? ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'point_count']]]
+              : ['==', ['geometry-type'], 'Point'],
             layout: {
               'icon-image': iconName,
               'icon-size': [
@@ -389,23 +454,24 @@ export function GlobeViewport() {
       const nowMs = Date.now();
       const filteredByLayer = new Map<string, GeoEntityFeature[]>();
       for (const layer of state.layers) {
-        ensureDynamicLayer(layer, state.clusteringEnabled);
         const isEnabled = state.enabledLayers[layer.id] !== false;
         const collection = state.layerData[layer.id];
-        if (!isEnabled || (!collection && timeline.mode !== 'playback')) {
-          filteredByLayer.set(layer.id, []);
-          continue;
-        }
-        filteredByLayer.set(
-          layer.id,
-          resolveVisibleLayerFeatures(
-            layer,
-            collection?.features ?? [],
-            state.layerFilters[layer.id],
-            timeline,
-            nowMs,
-          ),
+        const visible =
+          !isEnabled || (!collection && timeline.mode !== 'playback')
+            ? []
+            : resolveVisibleLayerFeatures(
+                layer,
+                collection?.features ?? [],
+                state.layerFilters[layer.id],
+                timeline,
+                nowMs,
+              );
+        const hasLines = visible.some(
+          (f) =>
+            f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString',
         );
+        ensureDynamicLayer(layer, state.clusteringEnabled, hasLines);
+        filteredByLayer.set(layer.id, visible);
       }
 
       const selectedFeature = sel
@@ -450,40 +516,56 @@ export function GlobeViewport() {
           ? (selectedFeature.properties.headingDeg ?? 0)
           : 0;
 
-        haloSource.setData({
-          type: 'FeatureCollection',
-          features: [
-            {
-              ...selectedFeature,
-              properties: {
-                ...selectedFeature.properties,
-                _showPin: selectedLayerClustered,
-                _icon: iconName,
-                _rotate: rotate,
-                _color: color,
-              },
-            },
-          ],
-        });
-
-        const trail = trailOf(state.selectedTrail, selectedFeature);
-
-        if (trail && trail.length >= 2) {
+        if (
+          selectedFeature.geometry.type === 'LineString' ||
+          selectedFeature.geometry.type === 'MultiLineString'
+        ) {
+          haloSource.setData(EMPTY_FC);
           trailSource.setData({
             type: 'FeatureCollection',
             features: [
               {
-                type: 'Feature',
-                geometry: {
-                  type: 'LineString',
-                  coordinates: unwrapLongitudes(trail),
-                },
-                properties: { color },
+                ...selectedFeature,
+                properties: { ...selectedFeature.properties, color },
               },
             ],
           });
         } else {
-          trailSource.setData(EMPTY_FC);
+          haloSource.setData({
+            type: 'FeatureCollection',
+            features: [
+              {
+                ...selectedFeature,
+                properties: {
+                  ...selectedFeature.properties,
+                  _showPin: selectedLayerClustered,
+                  _icon: iconName,
+                  _rotate: rotate,
+                  _color: color,
+                },
+              },
+            ],
+          });
+
+          const trail = trailOf(state.selectedTrail, selectedFeature);
+
+          if (trail && trail.length >= 2) {
+            trailSource.setData({
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  geometry: {
+                    type: 'LineString',
+                    coordinates: unwrapLongitudes(trail),
+                  },
+                  properties: { color },
+                },
+              ],
+            });
+          } else {
+            trailSource.setData(EMPTY_FC);
+          }
         }
       } else {
         trailSource.setData(EMPTY_FC);

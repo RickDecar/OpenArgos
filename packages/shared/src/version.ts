@@ -1,5 +1,5 @@
-/** Release version shared by exports, snapshot footers and upstream `User-Agent` headers. */
-export const APP_VERSION = '2.2.0';
+/** Single source of truth for the OpenArgos release version across packages and apps. */
+export const APP_VERSION = '2.3.0';
 
-/** Identifying `User-Agent` sent to public upstream services (required by Nominatim policy). */
-export const APP_USER_AGENT = 'OpenArgos/2.2';
+/** Standard HTTP User-Agent sent by BFF providers to public upstream APIs. */
+export const APP_USER_AGENT = 'OpenArgos/2.3 (+https://github.com/RickDecar/OpenArgos)';

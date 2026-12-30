@@ -44,7 +44,7 @@ export function isFeatureInBbox<TMetadata extends Record<string, unknown>>(
         lon !== undefined && lat !== undefined && isPointInBbox(lon, lat, bbox),
     );
   }
-  if (geom.type === 'Polygon') {
+  if (geom.type === 'MultiLineString' || geom.type === 'Polygon') {
     return geom.coordinates.some((ring) =>
       ring.some(
         ([lon, lat]) =>

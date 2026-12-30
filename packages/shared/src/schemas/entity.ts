@@ -87,6 +87,10 @@ export const geoJsonGeometrySchema = z.discriminatedUnion('type', [
     coordinates: z.array(positionSchema).min(2),
   }),
   z.object({
+    type: z.literal('MultiLineString'),
+    coordinates: z.array(z.array(positionSchema).min(2)).min(1),
+  }),
+  z.object({
     type: z.literal('Polygon'),
     coordinates: z.array(z.array(positionSchema).min(4)).min(1),
   }),
@@ -158,6 +162,7 @@ export const layerStyleHintSchema = z.object({
     'hazard',
     'flame',
     'aurora',
+    'cable',
     'dot',
   ]),
   clusterable: z.boolean().optional(),

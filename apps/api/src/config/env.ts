@@ -52,6 +52,7 @@ const envSchema = z.object({
   AISSTREAM_API_KEY: z.string().optional(),
   CAMERAS_CATALOG_PATH: z.string().optional(),
   CELESTRAK_CACHE_PATH: z.string().optional(),
+  OSM_CABLES_CACHE_PATH: z.string().optional(),
 });
 
 /** Validated runtime configuration for the OpenArgos BFF server. */

@@ -11,6 +11,7 @@ import { createUsgsEarthquakesProvider } from './earthquakes/usgs.provider.js';
 import { createCelestrakSatellitesProvider } from './satellites/celestrak.provider.js';
 import { createNoaaAuroraProvider } from './spaceweather/aurora.provider.js';
 import { createNasaEonetProvider } from './eonet/eonet.provider.js';
+import { createOsmSubmarineCablesProvider } from './infrastructure/osm-cables.provider.js';
 
 /** Callback invoked when any registered provider emits a live stream event. */
 export type ProviderEventListener = (layerId: string, event: ProviderStreamEvent) => void;
@@ -135,6 +136,7 @@ export class ProviderRegistry {
 /** Optional runtime settings forwarded to community providers. */
 export interface CommunityProviderOptions {
   celestrakCachePath?: string;
+  osmCablesCachePath?: string;
 }
 
 /**
@@ -155,4 +157,11 @@ export function registerCommunityProviders(
   );
   registry.register(createNasaEonetProvider());
   registry.register(createNoaaAuroraProvider());
+  registry.register(
+    createOsmSubmarineCablesProvider(
+      options.osmCablesCachePath?.trim()
+        ? { cachePath: resolveFromMonorepoRoot(options.osmCablesCachePath.trim()) }
+        : {},
+    ),
+  );
 }

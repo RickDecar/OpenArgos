@@ -48,6 +48,7 @@ async function main(): Promise<void> {
   );
   registerCommunityProviders(registry, {
     celestrakCachePath: env.CELESTRAK_CACHE_PATH,
+    osmCablesCachePath: env.OSM_CABLES_CACHE_PATH,
   });
 
   await registry.startAll();

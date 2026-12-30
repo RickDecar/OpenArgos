@@ -3,6 +3,7 @@ import {
   Camera,
   Compass,
   Crosshair,
+  FileUp,
   Gauge,
   Layers,
   Mountain,
@@ -13,9 +14,10 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import type { LayerCategory } from '@openargos/shared';
+import type { ImportedFeature, LayerCategory } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { clientHistoryBuffer } from '../timeline/historyRecorder';
 import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 import { useT } from '../../i18n/useLocaleStore';
@@ -43,12 +45,31 @@ function resolveCategoryIcon(category: LayerCategory) {
   }
 }
 
+function resolveImportedCenter(feat: ImportedFeature): [number, number] {
+  const g = feat.geometry;
+  if (g.type === 'Point') return [g.coordinates[0], g.coordinates[1]];
+  if (g.type === 'MultiPoint' || g.type === 'LineString') {
+    const first = g.coordinates[0]!;
+    return [first[0], first[1]];
+  }
+  if (g.type === 'MultiLineString' || g.type === 'Polygon') {
+    const first = g.coordinates[0]![0]!;
+    return [first[0], first[1]];
+  }
+  const first = g.coordinates[0]![0]![0]!;
+  return [first[0], first[1]];
+}
+
 /**
  * Right-hand drawer displaying live telemetry, WGS84 coordinates, track history,
- * and structured metadata for any selected OSINT entity.
+ * and structured metadata for any selected OSINT entity — or clearly separated
+ * LOCAL IMPORT provenance when inspecting an imported analyst feature.
  */
 export function EntityInspector() {
   const selectedRef = useWorkbenchStore((s) => s.selectedRef);
+  const selectedImportedRef = useWorkspaceStore((s) => s.selectedImportedRef);
+  const importedLayers = useWorkspaceStore((s) => s.importedLayers);
+  const selectImportedFeature = useWorkspaceStore((s) => s.selectImportedFeature);
   const layers = useWorkbenchStore((s) => s.layers);
   const tlOpen = useTimelineStore((s) => s.open);
   const tlMode = useTimelineStore((s) => s.mode);
@@ -76,6 +97,109 @@ export function EntityInspector() {
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
   const openCameraModal = useWorkbenchStore((s) => s.openCameraModal);
   const t = useT();
+
+  if (selectedImportedRef && !selectedRef) {
+    const impLayer = importedLayers.find((l) => l.id === selectedImportedRef.layerId);
+    const impFeat = impLayer?.features.find(
+      (f) => f.id === selectedImportedRef.featureId,
+    );
+    if (!impLayer || !impFeat) return null;
+    const [impLon, impLat] = resolveImportedCenter(impFeat);
+    const isDemo = Boolean(impLayer.containsDemoData || impFeat.properties.simulated);
+    return (
+      <aside
+        aria-label={t('inspector.localAria')}
+        data-testid="imported-feature-inspector"
+        className="pointer-events-auto flex max-h-[calc(100vh-5.5rem)] w-84 flex-col overflow-hidden rounded-xl border border-fuchsia-500/50 bg-slate-950/90 shadow-2xl backdrop-blur-md"
+      >
+        <div className="flex items-start justify-between gap-2 border-b border-slate-800/80 p-3.5">
+          <div className="flex items-start gap-2.5">
+            <div
+              className="rounded-lg border p-2"
+              style={{
+                color: impLayer.color,
+                borderColor: `${impLayer.color}66`,
+                backgroundColor: `${impLayer.color}1a`,
+              }}
+            >
+              <FileUp className="h-4 w-4" />
+            </div>
+            <div>
+              <span className="font-mono text-[10px] uppercase tracking-widest text-fuchsia-300">
+                {t('inspector.localImportBadge')} // {impLayer.format.toUpperCase()}
+              </span>
+              <h3 className="text-sm font-bold tracking-wide text-slate-100">
+                {impFeat.properties.name}
+              </h3>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={t('inspector.closeAria')}
+            onClick={() => selectImportedFeature(null)}
+            className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex-1 space-y-3 overflow-y-auto p-3.5 font-mono text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-1.5 text-[10px] text-fuchsia-200">
+            <span>{t('inspector.localProvenanceNote')}</span>
+            {isDemo && (
+              <span className="rounded border border-amber-500/60 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200">
+                DEMO · SIMULATED
+              </span>
+            )}
+          </div>
+          <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                {t('inspector.position')}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  requestFlyTo({ lon: impLon, lat: impLat, zoom: 11, pitch: 25 })
+                }
+                className="flex items-center gap-1 rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] text-fuchsia-200 hover:bg-fuchsia-500/20"
+              >
+                <Crosshair className="h-3 w-3" /> {t('inspector.center')}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-100">
+              {formatCoordDecimal(impLon, impLat)}
+            </p>
+            <p className="text-[10px] text-slate-400">{formatCoordDms(impLon, impLat)}</p>
+          </div>
+          <dl className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[11px]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-slate-400">{t('inspector.localLayerLabel')}</dt>
+              <dd className="truncate text-slate-200">{impLayer.name}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-slate-400">{t('inspector.localGeometryLabel')}</dt>
+              <dd className="text-slate-200">{impFeat.geometry.type}</dd>
+            </div>
+            {impFeat.properties.timestamp && (
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-400">UTC</dt>
+                <dd className="truncate text-slate-200">
+                  {impFeat.properties.timestamp}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {impFeat.properties.description && (
+            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
+              <p className="whitespace-pre-wrap break-words text-[11px] text-slate-300">
+                {impFeat.properties.description}
+              </p>
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
 
   if (!selectedRef || !rawFeature) return null;
 

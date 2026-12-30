@@ -36,6 +36,7 @@ export interface AnnotationState {
   cancelDraft: () => void;
   addDraftPoint: (point: LonLat) => void;
   saveDraft: (text: string) => void;
+  replaceAnnotations: (annotations: Annotation[]) => void;
   remove: (id: string) => void;
   pushAlerts: (alerts: Array<Omit<GeofenceAlert, 'id'>>) => void;
   clearAlerts: () => void;
@@ -118,6 +119,13 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
     }
     const next = [...annotations, parsed.data];
     set({ annotations: next, draft: null, storageError: !persist(next) });
+  },
+  replaceAnnotations: (incoming) => {
+    const valid = incoming.slice(0, MAX_ANNOTATIONS).flatMap((item) => {
+      const parsed = annotationSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    });
+    set({ annotations: valid, draft: null, storageError: !persist(valid) });
   },
   remove: (id) => {
     const next = get().annotations.filter((a) => a.id !== id);

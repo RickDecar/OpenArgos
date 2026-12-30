@@ -2,6 +2,14 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [2.2.0] - 2026-12-30
+
+### Added
+
+- **Local Analyst Layer Import (`WorkspacePanel`, `W` shortcut):** 100% browser-local GeoJSON, KML, and GPX import using real browser `DOMParser` (zero server uploads, zero regex XML parsing) with strict 5 MB file, 5,000-feature, 50,000-vertex, and nesting-depth caps, XXE (`DOCTYPE`/`ENTITY`) and prototype-pollution (`__proto__`/`constructor`/`prototype`) rejection, and plain-text XSS sanitization.
+- **Distinct Local Provenance & DEMO Preservation:** Local imported layers render with distinct dashed outlines, hollow ring markers, and `[LOCAL]` / `[LOCAL · DEMO]` labels, open a dedicated `LOCAL IMPORT` view in `EntityInspector` (never mixed with live telemetry gauges), are explicitly credited in GeoJSON exports and PNG snapshots, and preserve `DEMO` / `simulated` provenance when re-importing simulated OpenArgos exports or bundles.
+- **Saved Workspace Sessions & Investigation Bundles:** Named `localStorage` sessions (`openargos.sessions.v1`, Zod-validated on load with corrupt-entry recovery and storage-quota fallback) plus portable Investigation Bundle (`.json`) export and atomic re-import, with inline Merge / Replace / Cancel confirmation whenever active annotations, ruler points, or local layers exist (zero silent overwrites).
+
 ## [2.1.0] - 2026-12-30
 
 ### Added

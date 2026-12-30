@@ -11,6 +11,7 @@ import { formatDistance } from './formatDistance';
 import { useMeasureStore } from './useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 
 const NARROW_VIEWPORT_PX = 768;
 
@@ -37,6 +38,7 @@ export function MeasureTool() {
       workbench.selectEntity(null);
       useAnnotationStore.getState().setPanelOpen(false);
       useTimelineStore.getState().setOpen(false);
+      useWorkspaceStore.getState().setOpen(false);
       if (window.innerWidth < NARROW_VIEWPORT_PX) workbench.setLayerPanelOpen(false);
     }
     setActive(!active);

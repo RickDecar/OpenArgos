@@ -12,6 +12,7 @@ import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useT } from '../../i18n/useLocaleStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { useAnnotationStore } from './useAnnotationStore';
 
 const NARROW_VIEWPORT_PX = 768;
@@ -77,6 +78,7 @@ export function AnnotationsTool() {
     if (!panelOpen) {
       useMeasureStore.getState().setActive(false);
       useTimelineStore.getState().setOpen(false);
+      useWorkspaceStore.getState().setOpen(false);
       const workbench = useWorkbenchStore.getState();
       workbench.selectEntity(null);
       if (window.innerWidth < NARROW_VIEWPORT_PX) workbench.setLayerPanelOpen(false);

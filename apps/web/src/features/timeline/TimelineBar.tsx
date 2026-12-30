@@ -10,6 +10,7 @@ import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useT } from '../../i18n/useLocaleStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { clientHistoryBuffer } from './historyRecorder';
 import { useTimelineStore, type TimelineSpeed } from './useTimelineStore';
 
@@ -102,6 +103,7 @@ export function TimelineBar() {
     if (!open) {
       useMeasureStore.getState().setActive(false);
       useAnnotationStore.getState().setPanelOpen(false);
+      useWorkspaceStore.getState().setOpen(false);
       if (window.innerWidth < NARROW_VIEWPORT_PX) {
         useWorkbenchStore.getState().setLayerPanelOpen(false);
       }

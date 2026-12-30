@@ -2,6 +2,7 @@ import { APP_VERSION } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useWaybackStore } from '../wayback/useWaybackStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { formatCoordDecimal } from '../../lib/geoFormat';
 import { formatUtcFileStamp } from './exportGeoJson';
 
@@ -255,13 +256,20 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
     mapAppearsEmpty = !isElementTilesLoaded('[data-testid="globe-viewport"]');
 
     const visibleLayers = state.layers.filter((l) => state.enabledLayers[l.id] !== false);
+    const visibleImported = useWorkspaceStore
+      .getState()
+      .importedLayers.filter((l) => l.visible);
     const demoLayers = visibleLayers.filter((l) => l.health.status === 'demo');
+    const demoImports = visibleImported.filter((l) => l.containsDemoData);
     const liveLayers = visibleLayers.filter(
       (l) => l.health.status === 'ok' || l.health.status === 'degraded',
     );
     const hasDemo =
-      demoLayers.length > 0 || (visibleLayers.length === 0 && state.demoMode);
-    const isMixed = demoLayers.length > 0 && liveLayers.length > 0;
+      demoLayers.length > 0 ||
+      demoImports.length > 0 ||
+      (visibleLayers.length === 0 && state.demoMode);
+    const isMixed =
+      (demoLayers.length > 0 || demoImports.length > 0) && liveLayers.length > 0;
 
     const inPlayback =
       state.activeMode === 'globe' &&
@@ -305,6 +313,13 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
     const sourceLabels = visibleLayers.map((l) =>
       l.health.status === 'demo' ? `${l.name} [SIMULATED DEMO]` : l.attribution.name,
     );
+    for (const imp of visibleImported) {
+      sourceLabels.push(
+        imp.containsDemoData
+          ? `Local import: ${imp.name} [SIMULATED DEMO]`
+          : `Local import: ${imp.name} (local file)`,
+      );
+    }
     if (state.activeMode === 'chronolocation') {
       sourceLabels.push('OpenArgos SunCalc');
     }

@@ -10,6 +10,7 @@ import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
@@ -60,6 +61,8 @@ export function GlobeViewport() {
     let measureOverlayLoading = false;
     let annotationOverlay: OverlayHandle | null = null;
     let annotationOverlayLoading = false;
+    let importedOverlay: OverlayHandle | null = null;
+    let importedOverlayLoading = false;
     const viewportEl = containerRef.current.parentElement;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
@@ -128,6 +131,28 @@ export function GlobeViewport() {
         .catch((err: unknown) => {
           annotationOverlayLoading = false;
           console.warn('[OpenArgos] Could not load the annotation overlay', err);
+        });
+    };
+
+    const ensureImportedOverlay = () => {
+      if (disposed || importedOverlay || importedOverlayLoading) return;
+      if (
+        !styleLoadedRef.current ||
+        useWorkspaceStore.getState().importedLayers.length === 0
+      ) {
+        return;
+      }
+      importedOverlayLoading = true;
+      void import('../workspace/importedOverlay')
+        .then(({ attachImportedOverlay }) => {
+          importedOverlayLoading = false;
+          if (disposed) return;
+          importedOverlay ??= attachImportedOverlay(map);
+          if (layersReadyRef.current) importedOverlay.raise();
+        })
+        .catch((err: unknown) => {
+          importedOverlayLoading = false;
+          console.warn('[OpenArgos] Could not load imported layers overlay', err);
         });
     };
 
@@ -598,6 +623,7 @@ export function GlobeViewport() {
       shadowOverlay?.raise();
       annotationOverlay?.raise();
       measureOverlay?.raise();
+      importedOverlay?.raise();
     };
 
     map.on('style.load', () => {
@@ -620,6 +646,7 @@ export function GlobeViewport() {
       ensureShadowOverlay();
       ensureMeasureOverlay();
       ensureAnnotationOverlay();
+      ensureImportedOverlay();
     });
 
     map.on('load', () => {
@@ -682,7 +709,12 @@ export function GlobeViewport() {
           shadowOverlay?.raise();
           annotationOverlay?.raise();
           measureOverlay?.raise();
+          importedOverlay?.raise();
         }
+      }
+
+      if (state.selectedRef && state.selectedRef !== prev.selectedRef) {
+        useWorkspaceStore.getState().selectImportedFeature(null);
       }
 
       if (state.activeMode === 'chronolocation' && prev.activeMode !== 'chronolocation') {
@@ -721,6 +753,8 @@ export function GlobeViewport() {
 
     const unsubAnnotations = useAnnotationStore.subscribe(ensureAnnotationOverlay);
 
+    const unsubWorkspace = useWorkspaceStore.subscribe(ensureImportedOverlay);
+
     const unsubTimeline = useTimelineStore.subscribe((state, prev) => {
       if (
         useWorkbenchStore.getState().activeMode !== 'wayback' &&
@@ -742,6 +776,8 @@ export function GlobeViewport() {
       measureOverlay?.dispose();
       unsubAnnotations();
       annotationOverlay?.dispose();
+      unsubWorkspace();
+      importedOverlay?.dispose();
       unsubTimeline();
       basemapReadiness.dispose();
       shadowOverlay?.dispose();

@@ -12,3 +12,5 @@ export * from './schemas/geocode.js';
 export * from './schemas/annotation.js';
 export * from './utils/geofence.js';
 export * from './utils/timeline.js';
+export * from './schemas/workspace.js';
+export * from './utils/importLayers.js';

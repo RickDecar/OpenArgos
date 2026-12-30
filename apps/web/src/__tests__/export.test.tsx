@@ -314,7 +314,7 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(drawImage).toHaveBeenCalledWith(globeCanvas, 0, 0, 800, 600);
 
     const renderedText = fillText.mock.calls.map((c) => String(c[0])).join(' | ');
-    expect(renderedText).toContain('OPENARGOS v2.1.0');
+    expect(renderedText).toContain('OPENARGOS v2.2.0');
     expect(renderedText).toContain('MIXED DATA');
     expect(renderedText).toContain('ADSB.lol / OpenSky');
     expect(renderedText).toContain('AIS Maritime [SIMULATED DEMO]');

@@ -15,6 +15,7 @@ import { useChronoStore } from '../chronolocation/useChronoStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 
 export interface ExportedGeoJsonMetadata {
@@ -248,13 +249,63 @@ export async function buildExportGeoJson(
     }
   }
 
-  // Client-side analytical overlays (Sun & Shadow, Geodesic Ruler) should not mask DEMO telemetry as "mixed".
+  // Visible local analyst imported layers (explicitly separated from live telemetry, preserving DEMO provenance)
+  const importedLayers = useWorkspaceStore
+    .getState()
+    .importedLayers.filter((l) => l.visible);
+  const importedSourceIds = new Set<string>();
+  for (const imp of importedLayers) {
+    const srcId = `local-import:${imp.id}`;
+    importedSourceIds.add(srcId);
+    const hasDemo = Boolean(imp.containsDemoData);
+    sources.push({
+      id: srcId,
+      name: `Local import: ${imp.name}`,
+      status: hasDemo ? 'demo' : 'ok',
+      simulated: hasDemo,
+      attribution: {
+        name: hasDemo
+          ? `Local analyst import (${imp.name}) [CONTAINS SIMULATED DEMO DATA]`
+          : `Local analyst import (${imp.name})`,
+        url: 'https://github.com/RickDecar/OpenArgos',
+        license: 'User-provided local file',
+      },
+    });
+    for (const feat of imp.features) {
+      const featSim = Boolean(hasDemo || feat.properties.simulated);
+      features.push({
+        type: 'Feature',
+        id: `${srcId}:${feat.id}`,
+        geometry: feat.geometry,
+        properties: {
+          providerId: srcId,
+          provenance: 'local-import',
+          layerName: imp.name,
+          sourceFormat: feat.properties.sourceFormat,
+          name: feat.properties.name,
+          ...(feat.properties.description
+            ? { description: feat.properties.description }
+            : {}),
+          ...(feat.properties.timestamp ? { timestamp: feat.properties.timestamp } : {}),
+          simulated: featSim,
+          sourceAttribution: featSim
+            ? `Local analyst import (${imp.name}) [SIMULATED DEMO]`
+            : `Local analyst import (${imp.name})`,
+        },
+      });
+    }
+  }
+
+  // Client-side analytical overlays (Sun & Shadow, Geodesic Ruler, non-DEMO local imports)
+  // must not mask DEMO telemetry as "mixed", whereas DEMO local imports DO keep DEMO honest.
   const overlayIds = new Set([
     'sun-shadow-chronolocation',
     'geodesic-measure',
     'analyst-annotations',
   ]);
-  const telemetrySources = sources.filter((s) => !overlayIds.has(s.id));
+  const telemetrySources = sources.filter(
+    (s) => !overlayIds.has(s.id) && (!importedSourceIds.has(s.id) || s.simulated),
+  );
   const modeSources = telemetrySources.length > 0 ? telemetrySources : sources;
   const demoCount = modeSources.filter((s) => s.simulated).length;
   const liveCount = modeSources.filter(

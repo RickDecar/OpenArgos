@@ -26,6 +26,7 @@ import { SearchBox } from '../features/search/SearchBox';
 import { MeasureTool } from '../features/measure/MeasureTool';
 import { AnnotationsTool } from '../features/annotations/AnnotationsTool';
 import { TimelineBar } from '../features/timeline/TimelineBar';
+import { WorkspacePanel } from '../features/workspace/WorkspacePanel';
 import { startHistoryRecorder } from '../features/timeline/historyRecorder';
 import { startGeofenceWatcher } from '../features/annotations/geofenceWatcher';
 import { useKeyboardShortcuts } from '../features/shortcuts/useKeyboardShortcuts';
@@ -346,6 +347,7 @@ export function App() {
         {activeMode === 'globe' && <MeasureTool />}
         {activeMode === 'globe' && <AnnotationsTool />}
         {activeMode === 'globe' && <TimelineBar />}
+        {activeMode === 'globe' && <WorkspacePanel />}
 
         <CoordinateReadout />
       </main>

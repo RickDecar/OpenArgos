@@ -3,6 +3,7 @@ import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useTimelineStore } from '../timeline/useTimelineStore';
+import { useWorkspaceStore } from '../workspace/useWorkspaceStore';
 
 const NARROW_VIEWPORT_PX = 768;
 
@@ -45,6 +46,12 @@ export function useKeyboardShortcuts(): void {
         } else if (useTimelineStore.getState().open) {
           e.preventDefault();
           useTimelineStore.getState().setOpen(false);
+        } else if (useWorkspaceStore.getState().open) {
+          e.preventDefault();
+          useWorkspaceStore.getState().setOpen(false);
+        } else if (useWorkspaceStore.getState().selectedImportedRef) {
+          e.preventDefault();
+          useWorkspaceStore.getState().selectImportedFeature(null);
         } else if (wb.selectedRef) {
           e.preventDefault();
           wb.selectEntity(null);
@@ -94,6 +101,8 @@ export function useKeyboardShortcuts(): void {
         if (!measure.active) {
           wb.selectEntity(null);
           useAnnotationStore.getState().setPanelOpen(false);
+          useTimelineStore.getState().setOpen(false);
+          useWorkspaceStore.getState().setOpen(false);
           if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
         }
         measure.setActive(!measure.active);
@@ -102,6 +111,7 @@ export function useKeyboardShortcuts(): void {
         if (!annotations.panelOpen) {
           useMeasureStore.getState().setActive(false);
           useTimelineStore.getState().setOpen(false);
+          useWorkspaceStore.getState().setOpen(false);
           wb.selectEntity(null);
           if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
         }
@@ -111,9 +121,19 @@ export function useKeyboardShortcuts(): void {
         if (!timeline.open) {
           useMeasureStore.getState().setActive(false);
           useAnnotationStore.getState().setPanelOpen(false);
+          useWorkspaceStore.getState().setOpen(false);
           if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
         }
         timeline.setOpen(!timeline.open);
+      } else if (lower === 'w') {
+        const workspace = useWorkspaceStore.getState();
+        if (!workspace.open) {
+          useMeasureStore.getState().setActive(false);
+          useAnnotationStore.getState().setPanelOpen(false);
+          useTimelineStore.getState().setOpen(false);
+          if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
+        }
+        workspace.setOpen(!workspace.open);
       }
     };
 

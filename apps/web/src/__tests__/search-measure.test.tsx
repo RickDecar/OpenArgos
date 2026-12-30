@@ -25,7 +25,11 @@ function search(text: string) {
 }
 
 beforeEach(() => {
-  useWorkbenchStore.setState({ flyToRequest: null, activeMode: 'globe' });
+  useWorkbenchStore.setState({
+    flyToRequest: null,
+    activeMode: 'globe',
+    searchOpen: false,
+  });
   useMeasureStore.getState().setActive(false);
 });
 

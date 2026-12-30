@@ -16,6 +16,7 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
       bearing: -20,
       projection: 'mercator',
       buildings: false,
+      terrain: true,
       disabledLayers: ['ais-maritime', 'public-cameras'],
       chronoTarget: { lon: -3.7038, lat: 40.4169 },
       chronoTimeIso: '2026-06-21T10:00:00.000Z',
@@ -32,6 +33,7 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
     expect(parsed.bearing).toBe(-20);
     expect(parsed.projection).toBe('mercator');
     expect(parsed.buildings).toBe(false);
+    expect(parsed.terrain).toBe(true);
     expect(parsed.disabledLayers).toEqual(['ais-maritime', 'public-cameras']);
     expect(parsed.chronoTarget).toEqual({ lon: -3.7038, lat: 40.4169 });
     expect(parsed.chronoTimeIso).toBe('2026-06-21T10:00:00.000Z');
@@ -61,7 +63,7 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
 
   it('ignores corrupted, out-of-range, and malicious params without crashing or losing valid fields', () => {
     const hostile =
-      '?mode=hacked&lat=999&lon=NaN&z=-5&p=120&b=999&proj=invalid&bld=maybe' +
+      '?mode=hacked&lat=999&lon=NaN&z=-5&p=120&b=999&proj=invalid&bld=maybe&ter=nope' +
       '&off=../../etc/passwd,ais-maritime,BAD_ID&clon=10&clat=200&ctime=not-a-date&ch=99999' +
       '&wb=-1&wa=abc&ws=150';
 
@@ -74,6 +76,7 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
     expect(parsed.bearing).toBeUndefined();
     expect(parsed.projection).toBeUndefined();
     expect(parsed.buildings).toBeUndefined();
+    expect(parsed.terrain).toBeUndefined();
     // Only the valid kebab-case layer id survives
     expect(parsed.disabledLayers).toEqual(['ais-maritime']);
     expect(parsed.chronoTarget).toBeUndefined();

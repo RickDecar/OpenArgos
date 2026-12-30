@@ -8,14 +8,24 @@ type MapHandler = (...args: unknown[]) => void;
 
 const mapState = vi.hoisted(() => ({
   handlers: new Map<string, MapHandler[]>(),
-  sources: new Map<string, { setData: ReturnType<typeof vi.fn> }>(),
+  layerHandlers: new Map<string, MapHandler[]>(),
+  sources: new Map<
+    string,
+    {
+      spec: Record<string, unknown>;
+      setData: ReturnType<typeof vi.fn>;
+      getClusterExpansionZoom: ReturnType<typeof vi.fn>;
+    }
+  >(),
   layers: new Map<string, { spec: Record<string, unknown>; beforeId?: string }>(),
   addLayerOrder: [] as Array<{ id: string; beforeId?: string }>,
   iconsRegistered: false,
   resolveIcons: null as (() => void) | null,
   setProjection: vi.fn(),
   setLayoutProperty: vi.fn(),
+  setTerrain: vi.fn(),
   flyTo: vi.fn(),
+  easeTo: vi.fn(),
   jumpTo: vi.fn(),
   remove: vi.fn(),
 }));
@@ -23,8 +33,14 @@ const mapState = vi.hoisted(() => ({
 vi.mock('maplibre-gl', () => {
   class MockMap {
     on(event: string, arg2: unknown, arg3?: unknown) {
-      const handler = (typeof arg2 === 'function' ? arg2 : arg3) as
-        MapHandler | undefined;
+      if (typeof arg2 === 'string' && typeof arg3 === 'function') {
+        const key = `${event}:${arg2}`;
+        const list = mapState.layerHandlers.get(key) ?? [];
+        list.push(arg3 as MapHandler);
+        mapState.layerHandlers.set(key, list);
+        return;
+      }
+      const handler = arg2 as MapHandler | undefined;
       if (!handler) return;
       const list = mapState.handlers.get(event) ?? [];
       list.push(handler);
@@ -34,7 +50,16 @@ vi.mock('maplibre-gl', () => {
       this.on(event, handler);
     }
     addControl() {}
-    off() {}
+    off(event: string, arg2?: unknown, arg3?: unknown) {
+      if (typeof arg2 === 'string' && typeof arg3 === 'function') {
+        const key = `${event}:${arg2}`;
+        const list = mapState.layerHandlers.get(key) ?? [];
+        mapState.layerHandlers.set(
+          key,
+          list.filter((fn) => fn !== arg3),
+        );
+      }
+    }
     isStyleLoaded() {
       // Simulate MapLibre returning false while tiles / setData are busy (B8 / m4)
       return false;
@@ -42,8 +67,15 @@ vi.mock('maplibre-gl', () => {
     getSource(id: string) {
       return mapState.sources.get(id);
     }
-    addSource(id: string) {
-      mapState.sources.set(id, { setData: vi.fn() });
+    addSource(id: string, spec: Record<string, unknown> = {}) {
+      mapState.sources.set(id, {
+        spec,
+        setData: vi.fn(),
+        getClusterExpansionZoom: vi.fn(() => Promise.resolve(9)),
+      });
+    }
+    removeSource(id: string) {
+      mapState.sources.delete(id);
     }
     getLayer(id: string) {
       if (id === 'buildings-3d') return { id: 'buildings-3d' };
@@ -54,14 +86,23 @@ vi.mock('maplibre-gl', () => {
       mapState.layers.set(id, { spec, beforeId });
       mapState.addLayerOrder.push({ id, beforeId });
     }
+    removeLayer(id: string) {
+      mapState.layers.delete(id);
+    }
     setProjection(proj: unknown) {
       mapState.setProjection(proj);
     }
     setLayoutProperty(layerId: string, prop: string, val: unknown) {
       mapState.setLayoutProperty(layerId, prop, val);
     }
+    setTerrain(terrain: unknown) {
+      mapState.setTerrain(terrain);
+    }
     flyTo(opts: unknown) {
       mapState.flyTo(opts);
+    }
+    easeTo(opts: unknown) {
+      mapState.easeTo(opts);
     }
     jumpTo(opts: unknown) {
       mapState.jumpTo(opts);
@@ -139,6 +180,7 @@ function emitMapEvent(event: string) {
 describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 / m4)', () => {
   beforeEach(() => {
     mapState.handlers.clear();
+    mapState.layerHandlers.clear();
     mapState.sources.clear();
     mapState.layers.clear();
     mapState.addLayerOrder.length = 0;
@@ -146,13 +188,17 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
     mapState.resolveIcons = null;
     mapState.setProjection.mockClear();
     mapState.setLayoutProperty.mockClear();
+    mapState.setTerrain.mockClear();
     mapState.flyTo.mockClear();
+    mapState.easeTo.mockClear();
     mapState.jumpTo.mockClear();
     mapState.remove.mockClear();
 
     useWorkbenchStore.setState({
       projection: 'globe',
       buildings3dEnabled: true,
+      terrain3dEnabled: false,
+      clusteringEnabled: true,
       layers: [],
       enabledLayers: {},
       layerFilters: {},
@@ -271,8 +317,9 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
     expect(mapState.iconsRegistered).toBe(true);
     expect(mapState.addLayerOrder).toEqual([
       { id: 'selected-trail-line', beforeId: undefined },
+      { id: 'selected-entity-symbol', beforeId: undefined },
       { id: 'selected-halo-ring', beforeId: undefined },
-      { id: 'adsb-aviation-symbols', beforeId: 'selected-halo-ring' },
+      { id: 'adsb-aviation-symbols', beforeId: 'selected-entity-symbol' },
     ]);
   });
 
@@ -291,6 +338,165 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
       'visibility',
       'none',
     );
+  });
+
+  it('adds terrain-dem lazily with Mapzen Joerd attribution and removes source cleanly when disabled', () => {
+    render(<GlobeViewport />);
+    emitMapEvent('style.load');
+    expect(mapState.sources.has('terrain-dem')).toBe(false);
+    expect(mapState.setTerrain).not.toHaveBeenCalled();
+
+    useWorkbenchStore.getState().setTerrain3dEnabled(true);
+    expect(mapState.sources.has('terrain-dem')).toBe(true);
+    expect(String(mapState.sources.get('terrain-dem')?.spec.attribution)).toContain(
+      'tilezen/joerd/blob/master/docs/attribution.md',
+    );
+    expect(mapState.setTerrain).toHaveBeenCalledWith({
+      source: 'terrain-dem',
+      exaggeration: 1.5,
+    });
+
+    // Switching to Sun & Shadow pauses 3D terrain so flat-ground shadows stay flat (m2)
+    useWorkbenchStore.getState().setActiveMode('chronolocation');
+    expect(mapState.setTerrain).toHaveBeenLastCalledWith(null);
+    expect(mapState.sources.has('terrain-dem')).toBe(false);
+
+    // Returning to Globe restores 3D terrain
+    useWorkbenchStore.getState().setActiveMode('globe');
+    expect(mapState.sources.has('terrain-dem')).toBe(true);
+    expect(mapState.setTerrain).toHaveBeenLastCalledWith({
+      source: 'terrain-dem',
+      exaggeration: 1.5,
+    });
+
+    useWorkbenchStore.getState().setTerrain3dEnabled(false);
+    expect(mapState.setTerrain).toHaveBeenLastCalledWith(null);
+    expect(mapState.sources.has('terrain-dem')).toBe(false);
+  });
+
+  it('clusters clusterable layers, promotes selected entity out of clusters, honours filters, and detaches listeners cleanly', async () => {
+    const clusterableLayer: LayerDescriptor = {
+      ...ADSB_LAYER,
+      filters: [
+        {
+          id: 'search',
+          label: 'Callsign',
+          type: 'search',
+          field: 'label',
+          operator: 'contains',
+        },
+      ],
+      styleHint: { ...ADSB_LAYER.styleHint, clusterable: true },
+    };
+    const features = [
+      {
+        type: 'Feature' as const,
+        id: 'p1',
+        geometry: { type: 'Point' as const, coordinates: [-3.7, 40.4] },
+        properties: {
+          id: 'p1',
+          providerId: 'adsb-aviation',
+          category: 'aviation' as const,
+          label: 'IBE101',
+          headingDeg: 90,
+          timestamp: '2026-12-30T00:00:00.000Z',
+          sourceAttribution: 'test',
+          metadata: {},
+        },
+      },
+      {
+        type: 'Feature' as const,
+        id: 'p2',
+        geometry: { type: 'Point' as const, coordinates: [-3.6, 40.45] },
+        properties: {
+          id: 'p2',
+          providerId: 'adsb-aviation',
+          category: 'aviation' as const,
+          label: 'AFR202',
+          headingDeg: 180,
+          timestamp: '2026-12-30T00:00:00.000Z',
+          sourceAttribution: 'test',
+          metadata: {},
+        },
+      },
+    ];
+    render(<GlobeViewport />);
+    emitMapEvent('style.load');
+    useWorkbenchStore.getState().setCatalog([clusterableLayer], true);
+    useWorkbenchStore.setState({
+      layerData: { 'adsb-aviation': { type: 'FeatureCollection', features } },
+    });
+    emitMapEvent('load');
+    mapState.resolveIcons?.();
+
+    await waitFor(() => {
+      expect(mapState.layers.has('adsb-aviation-clusters')).toBe(true);
+    });
+    expect(mapState.sources.get('adsb-aviation')?.spec).toMatchObject({
+      cluster: true,
+      clusterMaxZoom: 9,
+    });
+    expect(mapState.layers.has('adsb-aviation-cluster-count')).toBe(true);
+    expect(mapState.layers.get('adsb-aviation-clusters')?.beforeId).toBe(
+      'selected-entity-symbol',
+    );
+
+    // Selecting p1 promotes it out of the clustered source into selected-halo with _showPin: true
+    useWorkbenchStore
+      .getState()
+      .selectEntity({ layerId: 'adsb-aviation', entityId: 'p1' });
+    const clusteredAfterSel = mapState.sources
+      .get('adsb-aviation')
+      ?.setData.mock.calls.at(-1)?.[0] as { features: Array<{ id: string }> };
+    expect(clusteredAfterSel.features.map((f) => f.id)).toEqual(['p2']);
+    const haloAfterSel = mapState.sources
+      .get('selected-halo')
+      ?.setData.mock.calls.at(-1)?.[0] as {
+      features: Array<{ properties: { id: string; _showPin: boolean; _icon: string } }>;
+    };
+    expect(haloAfterSel.features).toHaveLength(1);
+    expect(haloAfterSel.features[0]?.properties).toMatchObject({
+      id: 'p1',
+      _showPin: true,
+      _icon: 'icon-plane',
+    });
+
+    // Filtering out p1 clears selected-halo and only keeps matching features in the cluster source
+    useWorkbenchStore.getState().setLayerFilter('adsb-aviation', 'search', 'AFR');
+    const clusteredAfterFilter = mapState.sources
+      .get('adsb-aviation')
+      ?.setData.mock.calls.at(-1)?.[0] as { features: Array<{ id: string }> };
+    expect(clusteredAfterFilter.features.map((f) => f.id)).toEqual(['p2']);
+    const haloAfterFilter = mapState.sources
+      .get('selected-halo')
+      ?.setData.mock.calls.at(-1)?.[0] as { features: unknown[] };
+    expect(haloAfterFilter.features).toHaveLength(0);
+
+    // Clicking a cluster expands via getClusterExpansionZoom -> easeTo
+    const clickHandlers =
+      mapState.layerHandlers.get('click:adsb-aviation-clusters') ?? [];
+    expect(clickHandlers).toHaveLength(1);
+    clickHandlers[0]!({
+      features: [
+        {
+          properties: { cluster_id: 7 },
+          geometry: { type: 'Point', coordinates: [-3.7, 40.4] },
+        },
+      ],
+    });
+    await waitFor(() => {
+      expect(mapState.easeTo).toHaveBeenCalledWith(
+        expect.objectContaining({ center: [-3.7, 40.4], zoom: 9.5 }),
+      );
+    });
+
+    // Toggling clustering OFF removes cluster layers and cleans up listeners (no leak)
+    useWorkbenchStore.getState().setClusteringEnabled(false);
+    expect(mapState.layers.has('adsb-aviation-clusters')).toBe(false);
+    expect(mapState.layers.has('adsb-aviation-cluster-count')).toBe(false);
+    expect(mapState.layerHandlers.get('click:adsb-aviation-clusters')).toEqual([]);
+    expect(mapState.layerHandlers.get('click:adsb-aviation-symbols')).toHaveLength(1);
+    expect(mapState.sources.get('adsb-aviation')?.spec.cluster).toBeUndefined();
   });
 
   it('tracks basemap tile readiness independently of busy GeoJSON telemetry sources (R1)', () => {

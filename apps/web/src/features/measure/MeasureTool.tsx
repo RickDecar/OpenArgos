@@ -6,6 +6,7 @@ import {
   METERS_PER_NAUTICAL_MILE,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 import { formatDistance } from './formatDistance';
 import { useMeasureStore } from './useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
@@ -17,6 +18,7 @@ export function MeasureTool() {
   const active = useMeasureStore((s) => s.active);
   const points = useMeasureStore((s) => s.points);
   const { setActive, undo, clear } = useMeasureStore.getState();
+  const t = useT();
 
   const segments = points.slice(1).map((to, i) => {
     const from = points[i] ?? to;
@@ -45,9 +47,9 @@ export function MeasureTool() {
     <>
       <button
         type="button"
-        aria-label="Measure distance"
+        aria-label={t('measure.button')}
         aria-pressed={active}
-        title="Measure distance"
+        title={t('measure.button')}
         onClick={toggle}
         className={`absolute bottom-36 right-2.5 z-30 rounded-md border p-1.5 shadow-lg ${
           active
@@ -59,17 +61,17 @@ export function MeasureTool() {
       </button>
       {active && (
         <section
-          aria-label="Distance measurement"
+          aria-label={t('measure.section')}
           className="absolute bottom-14 right-14 z-30 w-60 rounded-xl border border-slate-700 bg-slate-950/95 p-3 font-mono text-[11px] text-slate-200 shadow-2xl"
         >
           <p className="text-sm font-bold text-yellow-300">{formatDistance(total)}</p>
           <p className="text-slate-400">
             {(total / METERS_PER_NAUTICAL_MILE).toFixed(2)} nm
-            {points.length < 2 && ' · click the map to add points'}
+            {points.length < 2 && ` · ${t('measure.hint')}`}
           </p>
           {atLimit && (
             <p role="status" className="mt-1 text-[10px] text-amber-300">
-              Max {MAX_MEASURE_PERMALINK_POINTS} points reached · undo or clear
+              {t('measure.maxPoints')}
             </p>
           )}
           {segments.length > 0 && (
@@ -91,7 +93,7 @@ export function MeasureTool() {
               onClick={undo}
               disabled={points.length === 0}
             >
-              Undo
+              {t('measure.undo')}
             </button>
             <button
               type="button"
@@ -99,7 +101,7 @@ export function MeasureTool() {
               onClick={clear}
               disabled={points.length === 0}
             >
-              Clear
+              {t('measure.clear')}
             </button>
           </div>
         </section>

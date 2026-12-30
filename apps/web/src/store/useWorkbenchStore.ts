@@ -47,7 +47,11 @@ export interface WorkbenchState {
   lastError: string | null;
   projection: MapProjectionMode;
   buildings3dEnabled: boolean;
+  terrain3dEnabled: boolean;
+  clusteringEnabled: boolean;
   layerPanelOpen: boolean;
+  searchOpen: boolean;
+  shortcutsHelpOpen: boolean;
   cameraModalEntity: GeoEntityFeature | null;
 
   layers: LayerDescriptor[];
@@ -81,7 +85,11 @@ export interface WorkbenchState {
   requestFlyTo: (target: Omit<FlyToRequest, 'nonce'>) => void;
   setProjection: (projection: MapProjectionMode) => void;
   setBuildings3dEnabled: (enabled: boolean) => void;
+  setTerrain3dEnabled: (enabled: boolean) => void;
+  setClusteringEnabled: (enabled: boolean) => void;
   setLayerPanelOpen: (open: boolean) => void;
+  setSearchOpen: (open: boolean) => void;
+  setShortcutsHelpOpen: (open: boolean) => void;
   openCameraModal: (entity: GeoEntityFeature | null) => void;
 }
 
@@ -105,7 +113,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   lastError: null,
   projection: 'globe',
   buildings3dEnabled: true,
+  terrain3dEnabled: false,
+  clusteringEnabled: true,
   layerPanelOpen: true,
+  searchOpen: false,
+  shortcutsHelpOpen: false,
   cameraModalEntity: null,
 
   layers: [],
@@ -245,6 +257,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
     })),
   setProjection: (projection) => set({ projection }),
   setBuildings3dEnabled: (buildings3dEnabled) => set({ buildings3dEnabled }),
+  setTerrain3dEnabled: (terrain3dEnabled) => set({ terrain3dEnabled }),
+  setClusteringEnabled: (clusteringEnabled) => set({ clusteringEnabled }),
   setLayerPanelOpen: (layerPanelOpen) => set({ layerPanelOpen }),
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
+  setShortcutsHelpOpen: (shortcutsHelpOpen) => set({ shortcutsHelpOpen }),
   openCameraModal: (cameraModalEntity) => set({ cameraModalEntity }),
 }));

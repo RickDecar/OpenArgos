@@ -23,6 +23,7 @@ describe('URL permalink hydration and debounced history sync', () => {
       activeMode: 'globe',
       projection: 'globe',
       buildings3dEnabled: true,
+      terrain3dEnabled: false,
       enabledLayers: {},
       cameraPose: { lon: 2.5, lat: 43.2, zoom: 4.1, pitch: 24, bearing: 0 },
     });
@@ -37,7 +38,7 @@ describe('URL permalink hydration and debounced history sync', () => {
 
   it('hydrates camera, mode, disabled layers, chronolocation, and wayback state from valid URL params', () => {
     hydrateStoresFromUrl(
-      '?mode=chronolocation&lat=40.4169&lon=-3.7038&z=15.5&p=50&b=-15&proj=mercator&bld=0' +
+      '?mode=chronolocation&lat=40.4169&lon=-3.7038&z=15.5&p=50&b=-15&proj=mercator&bld=0&ter=1' +
         '&off=ais-maritime,public-cameras&clat=40.4169&clon=-3.7038&ctime=2026-06-21T10:00:00.000Z&ch=42' +
         '&wb=10&wa=12718&ws=30',
     );
@@ -53,6 +54,7 @@ describe('URL permalink hydration and debounced history sync', () => {
     });
     expect(wb.projection).toBe('mercator');
     expect(wb.buildings3dEnabled).toBe(false);
+    expect(wb.terrain3dEnabled).toBe(true);
     expect(wb.enabledLayers['ais-maritime']).toBe(false);
     expect(wb.enabledLayers['public-cameras']).toBe(false);
 

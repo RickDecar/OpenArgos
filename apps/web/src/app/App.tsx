@@ -5,12 +5,14 @@ import {
   Download,
   Globe2,
   History,
+  Keyboard,
   Link2,
   Radio,
   Radar,
   Sun,
 } from 'lucide-react';
 import { useWorkbenchStore, type WorkbenchMode } from '../store/useWorkbenchStore';
+import { useLocaleStore, useT, type MessageKey } from '../i18n/useLocaleStore';
 import { TelemetryClient } from '../services/wsClient';
 import { GlobeViewport } from '../features/globe/GlobeViewport';
 import { CoordinateReadout } from '../features/globe/CoordinateReadout';
@@ -24,6 +26,7 @@ import { SearchBox } from '../features/search/SearchBox';
 import { MeasureTool } from '../features/measure/MeasureTool';
 import { AnnotationsTool } from '../features/annotations/AnnotationsTool';
 import { startGeofenceWatcher } from '../features/annotations/geofenceWatcher';
+import { useKeyboardShortcuts } from '../features/shortcuts/useKeyboardShortcuts';
 import { LazyErrorBoundary } from './LazyErrorBoundary';
 
 const CameraFeedModal = lazy(() =>
@@ -41,15 +44,20 @@ const WaybackComparator = lazy(() =>
     default: m.WaybackComparator,
   })),
 );
+const ShortcutsModal = lazy(() =>
+  import('../features/shortcuts/ShortcutsModal').then((m) => ({
+    default: m.ShortcutsModal,
+  })),
+);
 
 const MODES: Array<{
   id: WorkbenchMode;
-  label: string;
+  labelKey: MessageKey;
   icon: typeof Globe2;
 }> = [
-  { id: 'globe', label: 'Live 3D Globe', icon: Globe2 },
-  { id: 'chronolocation', label: 'Sun & Shadow', icon: Sun },
-  { id: 'wayback', label: 'Wayback', icon: History },
+  { id: 'globe', labelKey: 'mode.globe', icon: Globe2 },
+  { id: 'chronolocation', labelKey: 'mode.chronolocation', icon: Sun },
+  { id: 'wayback', labelKey: 'mode.wayback', icon: History },
 ];
 
 function UtcClock() {
@@ -68,6 +76,7 @@ function UtcClock() {
 /** Compact toolbar for URL permalink sharing, GeoJSON export, and PNG viewport capture. */
 function WorkbenchActions() {
   const [feedback, setFeedback] = useState<string | null>(null);
+  const t = useT();
 
   const flash = (msg: string) => {
     setFeedback(msg);
@@ -81,9 +90,9 @@ function WorkbenchActions() {
     window.history.replaceState(null, '', url);
     try {
       await navigator.clipboard.writeText(url);
-      flash('Link copied');
+      flash(t('header.linkCopied'));
     } catch {
-      flash('URL updated');
+      flash(t('header.urlUpdated'));
     }
   };
 
@@ -93,7 +102,7 @@ function WorkbenchActions() {
       const { featureCount } = await downloadGeoJson();
       flash(`GeoJSON (${featureCount})`);
     } catch {
-      flash('Export failed');
+      flash(t('header.exportFailed'));
     }
   };
 
@@ -101,9 +110,9 @@ function WorkbenchActions() {
     try {
       const { downloadSnapshot } = await import('../features/export/exportSnapshot');
       const { mapAppearsEmpty } = await downloadSnapshot();
-      flash(mapAppearsEmpty ? 'PNG saved (tiles still loading)' : 'PNG saved');
+      flash(mapAppearsEmpty ? t('header.pngLoading') : t('header.pngSaved'));
     } catch {
-      flash('Capture unavailable');
+      flash(t('header.captureUnavailable'));
     }
   };
 
@@ -118,37 +127,37 @@ function WorkbenchActions() {
     >
       <button
         type="button"
-        aria-label="Copy shareable permalink"
-        title="Copy shareable permalink"
+        aria-label={t('header.linkAria')}
+        title={t('header.linkAria')}
         onClick={() => void handleCopyPermalink()}
         className={btnCls}
       >
-        {feedback === 'Link copied' ? (
+        {feedback === t('header.linkCopied') ? (
           <Check className="h-3 w-3 text-emerald-400" />
         ) : (
           <Link2 className="h-3 w-3 text-sky-400" />
         )}
-        <span className="hidden md:inline">Link</span>
+        <span className="hidden xl:inline">{t('header.link')}</span>
       </button>
       <button
         type="button"
-        aria-label="Export GeoJSON"
-        title="Export visible layers as GeoJSON"
+        aria-label={t('header.geojsonAria')}
+        title={t('header.geojsonAria')}
         onClick={() => void handleExportGeoJson()}
         className={btnCls}
       >
         <Download className="h-3 w-3 text-sky-400" />
-        <span className="hidden md:inline">GeoJSON</span>
+        <span className="hidden xl:inline">GeoJSON</span>
       </button>
       <button
         type="button"
-        aria-label="Capture PNG snapshot"
-        title="Download PNG viewport snapshot"
+        aria-label={t('header.pngAria')}
+        title={t('header.pngAria')}
         onClick={() => void handleSnapshot()}
         className={btnCls}
       >
         <Camera className="h-3 w-3 text-sky-400" />
-        <span className="hidden md:inline">PNG</span>
+        <span className="hidden xl:inline">PNG</span>
       </button>
       {feedback && (
         <span
@@ -168,6 +177,11 @@ export function App() {
   const setActiveMode = useWorkbenchStore((s) => s.setActiveMode);
   const wsStatus = useWorkbenchStore((s) => s.wsStatus);
   const hasCameraModal = useWorkbenchStore((s) => s.cameraModalEntity !== null);
+  const shortcutsHelpOpen = useWorkbenchStore((s) => s.shortcutsHelpOpen);
+  const setShortcutsHelpOpen = useWorkbenchStore((s) => s.setShortcutsHelpOpen);
+  const locale = useLocaleStore((s) => s.locale);
+  const toggleLocale = useLocaleStore((s) => s.toggleLocale);
+  const t = useT();
   const dataModeBadge = useWorkbenchStore((s) => {
     const demoCount = s.layers.filter((l) => l.health.status === 'demo').length;
     const liveCount = s.layers.filter(
@@ -179,6 +193,7 @@ export function App() {
   });
 
   usePermalinkSync();
+  useKeyboardShortcuts();
 
   useEffect(() => startGeofenceWatcher(), []);
 
@@ -209,7 +224,7 @@ export function App() {
               OPENARGOS
             </span>
             <span className="ml-2 hidden font-mono text-[10px] uppercase tracking-widest text-slate-400 xl:inline">
-              OSINT Geospatial Workbench
+              {t('brand.subtitle')}
             </span>
           </div>
         </div>
@@ -222,12 +237,13 @@ export function App() {
           {MODES.map((m) => {
             const Icon = m.icon;
             const active = activeMode === m.id;
+            const label = t(m.labelKey);
             return (
               <button
                 key={m.id}
                 type="button"
-                aria-label={m.label}
-                title={m.label}
+                aria-label={label}
+                title={label}
                 onClick={() => setActiveMode(m.id)}
                 className={`flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs transition sm:px-2.5 ${
                   active
@@ -236,7 +252,7 @@ export function App() {
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden lg:inline">{m.label}</span>
+                <span className="hidden lg:inline">{label}</span>
               </button>
             );
           })}
@@ -246,12 +262,30 @@ export function App() {
         <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] sm:gap-2">
           <SearchBox />
           <WorkbenchActions />
+          <button
+            type="button"
+            aria-label={t('header.switchLanguage')}
+            title={t('header.switchLanguage')}
+            onClick={toggleLocale}
+            className="rounded border border-slate-800 bg-slate-900/80 px-1.5 py-1 text-[10px] uppercase text-slate-300 transition hover:border-sky-500/50 hover:text-white"
+          >
+            {locale.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            aria-label={t('shortcuts.open')}
+            title={`${t('shortcuts.open')} (?)`}
+            onClick={() => setShortcutsHelpOpen(!shortcutsHelpOpen)}
+            className="hidden items-center rounded border border-slate-800 bg-slate-900/80 px-1.5 py-1 text-[10px] text-slate-300 transition hover:border-sky-500/50 hover:text-white sm:flex"
+          >
+            <Keyboard className="h-3 w-3 text-sky-400" />
+          </button>
           {dataModeBadge === 'mixed' && (
             <span
               title="Live OSINT layers active alongside simulated DEMO fallback layers"
               className="hidden rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-300 sm:inline"
             >
-              MIXED DATA
+              {t('header.mixedData')}
             </span>
           )}
           {dataModeBadge === 'demo' && (
@@ -259,7 +293,7 @@ export function App() {
               title="Simulated telemetry active"
               className="hidden rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-sky-300 sm:inline"
             >
-              DEMO DATA
+              {t('header.demoData')}
             </span>
           )}
           <span
@@ -267,7 +301,7 @@ export function App() {
           >
             <Radio className="h-3 w-3 shrink-0" />
             <span className="hidden sm:inline">
-              {wsStatus === 'connected' ? 'LIVE WS' : wsStatus}
+              {wsStatus === 'connected' ? t('header.liveWs') : wsStatus}
             </span>
           </span>
           <UtcClock />
@@ -297,7 +331,7 @@ export function App() {
             <Suspense
               fallback={
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950 font-mono text-xs text-slate-300">
-                  Loading Wayback comparator…
+                  {t('wayback.loadingFallback')}
                 </div>
               }
             >
@@ -316,6 +350,13 @@ export function App() {
         <LazyErrorBoundary key="cam-modal" label="camera player">
           <Suspense fallback={null}>
             <CameraFeedModal />
+          </Suspense>
+        </LazyErrorBoundary>
+      )}
+      {shortcutsHelpOpen && (
+        <LazyErrorBoundary key="shortcuts-modal" label="keyboard shortcuts">
+          <Suspense fallback={null}>
+            <ShortcutsModal />
           </Suspense>
         </LazyErrorBoundary>
       )}

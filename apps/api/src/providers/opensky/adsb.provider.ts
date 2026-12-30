@@ -777,7 +777,7 @@ export class AdsbAviationProvider implements DataLayerProvider<AircraftMetadata>
   readonly styleHint = {
     color: '#38bdf8',
     icon: 'plane' as const,
-    clusterable: false,
+    clusterable: true,
     rotateByHeading: true,
     showTrailOnSelect: true,
   };

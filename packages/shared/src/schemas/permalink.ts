@@ -36,6 +36,7 @@ export const permalinkStateSchema = z.object({
   bearing: z.number().finite().min(-180).max(180),
   projection: permalinkProjectionSchema,
   buildings: z.boolean(),
+  terrain: z.boolean().optional(),
   disabledLayers: z.array(layerIdSchema).max(32),
   layerFilters: z
     .record(layerIdSchema, z.record(filterIdSchema, filterValueSchema))
@@ -224,6 +225,10 @@ export function parsePermalink(search: string): PartialPermalinkState {
   if (bld === '0' || bld === 'false') result.buildings = false;
   else if (bld === '1' || bld === 'true') result.buildings = true;
 
+  const ter = params.get('ter');
+  if (ter === '1' || ter === 'true') result.terrain = true;
+  else if (ter === '0' || ter === 'false') result.terrain = false;
+
   const offRaw = params.get('off');
   if (offRaw !== null && offRaw.trim() !== '') {
     const validIds = offRaw
@@ -335,6 +340,7 @@ export function serializePermalink(state: PermalinkState): string {
   if (valid.bearing !== 0) params.set('b', String(Math.round(valid.bearing)));
   if (valid.projection !== 'globe') params.set('proj', valid.projection);
   if (!valid.buildings) params.set('bld', '0');
+  if (valid.terrain) params.set('ter', '1');
 
   if (valid.disabledLayers.length > 0) {
     params.set('off', [...valid.disabledLayers].sort().join(','));

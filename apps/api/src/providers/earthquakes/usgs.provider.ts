@@ -197,7 +197,7 @@ export function createUsgsEarthquakesProvider(
     styleHint: {
       color: '#f43f5e',
       icon: 'hazard',
-      clusterable: false,
+      clusterable: true,
       rotateByHeading: false,
       showTrailOnSelect: false,
     },

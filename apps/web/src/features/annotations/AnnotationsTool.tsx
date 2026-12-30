@@ -9,6 +9,7 @@ import {
   type Annotation,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from './useAnnotationStore';
 
@@ -27,6 +28,7 @@ function focusTarget(annotation: Annotation) {
 function AlertToast() {
   const latest = useAnnotationStore((s) => s.alerts[0]);
   const [visibleId, setVisibleId] = useState<string | null>(null);
+  const t = useT();
 
   useEffect(() => {
     if (!latest) return;
@@ -43,7 +45,8 @@ function AlertToast() {
       {latest && visibleId === latest.id && (
         <p className="rounded-md border border-cyan-500/60 bg-slate-950/95 px-3 py-1.5 font-mono text-[11px] text-cyan-200">
           {latest.simulated && 'SIMULATED · '}
-          {latest.entityLabel} {latest.type === 'enter' ? 'entered' : 'left'}{' '}
+          {latest.entityLabel}{' '}
+          {latest.type === 'enter' ? t('annotations.entered') : t('annotations.left')}{' '}
           {latest.areaName}
         </p>
       )}
@@ -59,6 +62,7 @@ export function AnnotationsTool() {
     useAnnotationStore.getState();
   const measuring = useMeasureStore((s) => s.active);
   const [text, setText] = useState('');
+  const t = useT();
 
   // The ruler and this tool both consume map clicks: only one can be open.
   useEffect(() => {
@@ -95,9 +99,9 @@ export function AnnotationsTool() {
       <AlertToast />
       <button
         type="button"
-        aria-label="Annotations and areas"
+        aria-label={t('annotations.button')}
         aria-pressed={panelOpen}
-        title="Annotations and areas"
+        title={t('annotations.button')}
         onClick={toggle}
         className={`absolute bottom-48 right-2.5 z-30 rounded-md border p-1.5 shadow-lg ${
           panelOpen
@@ -114,7 +118,7 @@ export function AnnotationsTool() {
       </button>
       {panelOpen && (
         <section
-          aria-label="Annotations"
+          aria-label={t('annotations.section')}
           className="absolute bottom-14 right-14 z-30 flex max-h-[60%] w-64 flex-col gap-2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 font-mono text-[11px] text-slate-200 shadow-2xl"
         >
           {!draft ? (
@@ -125,7 +129,7 @@ export function AnnotationsTool() {
                 disabled={isFull}
                 onClick={() => begin('note')}
               >
-                Add note
+                {t('annotations.addNote')}
               </button>
               <button
                 type="button"
@@ -133,7 +137,7 @@ export function AnnotationsTool() {
                 disabled={isFull}
                 onClick={() => begin('area')}
               >
-                Draw area
+                {t('annotations.drawArea')}
               </button>
             </div>
           ) : (
@@ -146,12 +150,16 @@ export function AnnotationsTool() {
             >
               <p className="text-slate-400">
                 {draft.kind === 'note'
-                  ? 'Click the map to place the note.'
-                  : `Click the map to add corners (${draft.points.length}, min 3).`}
+                  ? t('annotations.notePrompt')
+                  : `${t('annotations.areaPrompt')} ${draft.points.length}`}
               </p>
               <input
                 type="text"
-                aria-label={draft.kind === 'note' ? 'Note text' : 'Area name'}
+                aria-label={
+                  draft.kind === 'note'
+                    ? t('annotations.noteInputAria')
+                    : t('annotations.areaInputAria')
+                }
                 maxLength={draft.kind === 'note' ? MAX_NOTE_TEXT : MAX_AREA_NAME}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -159,33 +167,31 @@ export function AnnotationsTool() {
               />
               <div className="flex gap-1.5">
                 <button type="submit" className={BUTTON} disabled={!canSave}>
-                  Save
+                  {t('annotations.save')}
                 </button>
                 <button type="button" className={BUTTON} onClick={cancelDraft}>
-                  Cancel
+                  {t('annotations.cancel')}
                 </button>
               </div>
             </form>
           )}
           {enclosesNothing && (
             <p role="alert" className="text-amber-300">
-              These corners enclose no area. Add one away from the line.
+              {t('annotations.noArea')}
             </p>
           )}
           {isFull && (
             <p role="alert" className="text-amber-300">
-              Limit of {MAX_ANNOTATIONS} annotations reached. Delete one to add more.
+              {t('annotations.limitReached')}
             </p>
           )}
           {storageError && (
             <p role="alert" className="text-amber-300">
-              Could not save in this browser: changes will be lost on reload.
+              {t('annotations.storageError')}
             </p>
           )}
           {annotations.length === 0 ? (
-            <p className="text-slate-500">
-              Nothing yet. Notes and areas stay in this browser.
-            </p>
+            <p className="text-slate-500">{t('annotations.empty')}</p>
           ) : (
             <ul>
               {annotations.map((a) => {
@@ -217,9 +223,9 @@ export function AnnotationsTool() {
           {alerts.length > 0 && (
             <div className="border-t border-slate-800 pt-2">
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Area alerts</span>
+                <span className="text-slate-400">{t('annotations.alerts')}</span>
                 <button type="button" className={BUTTON} onClick={clearAlerts}>
-                  Clear
+                  {t('annotations.clear')}
                 </button>
               </div>
               <ol aria-label="Area alerts" className="mt-1">

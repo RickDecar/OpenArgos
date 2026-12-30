@@ -2,6 +2,15 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.6.0] - 2026-12-30
+
+### Added
+
+- **Optional 3D DEM Terrain:** On-demand MapLibre 3D elevation backed by AWS Open Data Terrain Tiles / Mapzen Joerd (Terrarium encoding, zero API key, graceful offline fallback), controlled from `LayerPanel`, persisted in URL permalinks (`ter=1`), and credited with Mapzen Joerd attribution on the live map and in PNG snapshot footers when active.
+- **Dynamic Clustering for Dense Feeds:** Native MapLibre GeoJSON clustering (`clusterMaxZoom: 9`, click-to-expand via `getClusterExpansionZoom`) enabled for `adsb-aviation`, `ais-maritime`, `usgs-earthquakes`, and `nasa-eonet-events`, with a live `Clusters` toggle in `LayerPanel` and leak-free listener teardown.
+- **Keyboard Shortcuts & Help Modal:** Global shortcuts (`/` search, `M` geodesic ruler, `A` annotations, `1`/`2`/`3` modes, `?` lazy-loaded help dialog, `Escape` prioritized dismiss) that safely ignore typing inside form inputs.
+- **ES / EN UI Localization:** Lightweight English/Spanish toggle in the command bar persisted in `localStorage` (`openargos.locale.v1`), keeping `document.documentElement.lang` in sync.
+
 ## [1.5.1] - 2026-12-30
 
 ### Fixed

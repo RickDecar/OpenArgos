@@ -312,12 +312,25 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(drawImage).toHaveBeenCalledWith(globeCanvas, 0, 0, 800, 600);
 
     const renderedText = fillText.mock.calls.map((c) => String(c[0])).join(' | ');
-    expect(renderedText).toContain('OPENARGOS v1.5.1');
+    expect(renderedText).toContain('OPENARGOS v1.6.0');
     expect(renderedText).toContain('MIXED DATA');
     expect(renderedText).toContain('ADSB.lol / OpenSky');
     expect(renderedText).toContain('AIS Maritime [SIMULATED DEMO]');
     expect(renderedText).toContain('Public Webcams');
     expect(renderedText).toContain('USGS Hazards');
+    expect(renderedText).not.toContain('Mapzen Joerd');
+
+    // Enabling 3D terrain adds required AWS Open Data / Mapzen Joerd attribution + URL to PNG footer (m1)
+    useWorkbenchStore.setState({ terrain3dEnabled: true });
+    fillText.mockClear();
+    await captureViewportSnapshot(new Date('2026-12-29T12:00:00.000Z'));
+    const terrainText = fillText.mock.calls.map((c) => String(c[0])).join(' | ');
+    expect(terrainText).toContain('© Mapzen Joerd');
+    expect(terrainText).toContain('ArcticDEM NSF/NGA');
+    expect(terrainText).toContain(
+      'https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+    );
+    useWorkbenchStore.setState({ terrain3dEnabled: false });
 
     // 2. Wayback split-screen snapshot
     drawImage.mockClear();

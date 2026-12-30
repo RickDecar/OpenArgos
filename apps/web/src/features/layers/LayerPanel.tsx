@@ -5,10 +5,12 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Compass,
   Filter,
   Globe,
   Layers,
+  Mountain,
   Plane,
   RotateCcw,
   Satellite,
@@ -21,6 +23,7 @@ import {
   type LayerDescriptor,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 
 const PRESET_VIEWS = [
   { label: 'Europe', lon: 4.5, lat: 46.2, zoom: 4.3, pitch: 24, bearing: 0 },
@@ -82,6 +85,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
   const toggleLayer = useWorkbenchStore((s) => s.toggleLayer);
   const setLayerFilter = useWorkbenchStore((s) => s.setLayerFilter);
   const resetLayerFilters = useWorkbenchStore((s) => s.resetLayerFilters);
+  const t = useT();
 
   const rawFeatures = collection?.features ?? [];
   const visibleCount = applyLayerFilters(rawFeatures, layer.filters, filters).length;
@@ -111,7 +115,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
               <HealthBadge status={layer.health.status} message={layer.health.message} />
             </div>
             <p className="mt-0.5 font-mono text-[10px] text-slate-400">
-              {visibleCount} / {rawFeatures.length} tracked
+              {visibleCount} / {rawFeatures.length} {t('layers.tracked')}
             </p>
             {layer.health.message && (
               <p
@@ -147,7 +151,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
         <div className="space-y-2 border-t border-slate-800/80 px-2.5 py-2">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-              <Filter className="h-3 w-3" /> Filters
+              <Filter className="h-3 w-3" /> {t('layers.filters')}
             </span>
             {hasActiveFilters && (
               <button
@@ -156,7 +160,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                 onClick={() => resetLayerFilters(layer.id)}
                 className="flex items-center gap-1 text-[10px] text-sky-400 hover:text-sky-300"
               >
-                <RotateCcw className="h-2.5 w-2.5" /> Reset
+                <RotateCcw className="h-2.5 w-2.5" /> {t('layers.reset')}
               </button>
             )}
           </div>
@@ -264,18 +268,25 @@ export function LayerPanel() {
   const setProjection = useWorkbenchStore((s) => s.setProjection);
   const buildings3dEnabled = useWorkbenchStore((s) => s.buildings3dEnabled);
   const setBuildings3dEnabled = useWorkbenchStore((s) => s.setBuildings3dEnabled);
+  const terrain3dEnabled = useWorkbenchStore((s) => s.terrain3dEnabled);
+  const setTerrain3dEnabled = useWorkbenchStore((s) => s.setTerrain3dEnabled);
+  const clusteringEnabled = useWorkbenchStore((s) => s.clusteringEnabled);
+  const setClusteringEnabled = useWorkbenchStore((s) => s.setClusteringEnabled);
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
+  const t = useT();
 
   if (!open) {
     return (
       <button
         type="button"
-        aria-label="Expand OSINT layers panel"
+        aria-label={t('layers.expand')}
         onClick={() => setOpen(true)}
         className="pointer-events-auto flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-medium text-slate-200 shadow-xl backdrop-blur-md transition hover:border-sky-500/50 hover:text-white"
       >
         <Layers className="h-4 w-4 text-sky-400" />
-        <span>Layers ({layers.length})</span>
+        <span>
+          {t('layers.button')} ({layers.length})
+        </span>
         <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
       </button>
     );
@@ -284,19 +295,19 @@ export function LayerPanel() {
   return (
     <aside
       aria-label="OSINT Layers Panel"
-      className="pointer-events-auto flex max-h-[calc(100vh-5.5rem)] w-80 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/88 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto flex max-h-[calc(100vh-9.5rem)] w-80 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/88 shadow-2xl backdrop-blur-md"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-800/80 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-sky-400" />
           <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-slate-200">
-            OSINT Layers
+            {t('layers.title')}
           </h2>
         </div>
         <button
           type="button"
-          aria-label="Collapse OSINT layers panel"
+          aria-label={t('layers.collapse')}
           onClick={() => setOpen(false)}
           title="Collapse panel"
           className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
@@ -306,7 +317,7 @@ export function LayerPanel() {
       </div>
 
       {/* Globe Display Controls */}
-      <div className="grid grid-cols-2 gap-2 border-b border-slate-800/80 px-3.5 py-2.5">
+      <div className="grid grid-cols-2 gap-1.5 border-b border-slate-800/80 px-3.5 py-2.5">
         <button
           type="button"
           aria-pressed={projection === 'globe'}
@@ -318,7 +329,7 @@ export function LayerPanel() {
           }`}
         >
           <Globe className="h-3.5 w-3.5" />
-          {projection === 'globe' ? '3D Globe' : '2D Flat'}
+          {projection === 'globe' ? t('layers.globe3d') : t('layers.flat2d')}
         </button>
         <button
           type="button"
@@ -331,7 +342,33 @@ export function LayerPanel() {
           }`}
         >
           <Building2 className="h-3.5 w-3.5" />
-          3D Buildings
+          {t('layers.buildings3d')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={terrain3dEnabled}
+          onClick={() => setTerrain3dEnabled(!terrain3dEnabled)}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 font-mono text-[11px] transition ${
+            terrain3dEnabled
+              ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Mountain className="h-3.5 w-3.5" />
+          {t('layers.terrain3d')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={clusteringEnabled}
+          onClick={() => setClusteringEnabled(!clusteringEnabled)}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 font-mono text-[11px] transition ${
+            clusteringEnabled
+              ? 'border-violet-500/50 bg-violet-500/15 text-violet-300'
+              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <CircleDot className="h-3.5 w-3.5" />
+          {t('layers.clusters')}
         </button>
       </div>
 
@@ -339,7 +376,7 @@ export function LayerPanel() {
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
         {layers.length === 0 ? (
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-center text-xs text-slate-400">
-            Connecting to BFF telemetry hub...
+            {t('layers.connecting')}
           </div>
         ) : (
           layers.map((layer) => <LayerRow key={layer.id} layer={layer} />)
@@ -350,7 +387,7 @@ export function LayerPanel() {
       <div className="border-t border-slate-800/80 p-3">
         <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
           <Compass className="h-3 w-3 text-sky-400" />
-          Quick Waypoints (3D Buildings)
+          {t('layers.waypoints')}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {PRESET_VIEWS.map((preset) => (

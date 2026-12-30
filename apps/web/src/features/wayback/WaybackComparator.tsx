@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { waybackCatalogSchema, type WaybackCatalog } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 import { resolveApiBaseUrl } from '../../services/apiConfig';
 import {
   attachBasemapReadiness,
@@ -33,7 +34,11 @@ function imageryStyle(tileUrl: string): maplibregl.StyleSpecification {
 const KEY_STEP = 2;
 /** One alternation per second: well below any flashing hazard threshold. */
 const BLINK_MS = 1000;
-const MODE_LABELS = { swipe: 'Swipe', fade: 'Fade', blink: 'Blink' } as const;
+const MODE_LABEL_KEYS = {
+  swipe: 'wayback.swipe',
+  fade: 'wayback.fade',
+  blink: 'wayback.blink',
+} as const;
 
 /** Mode selector with the control that belongs to each comparison mode. */
 function CompareControls() {
@@ -42,6 +47,7 @@ function CompareControls() {
   const [paused, setPaused] = useState(
     () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
   );
+  const t = useT();
 
   useEffect(() => {
     if (mode !== 'blink' || paused) return;
@@ -51,7 +57,7 @@ function CompareControls() {
 
   return (
     <div className="pointer-events-auto absolute left-1/2 top-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950/90 p-1.5 font-mono text-xs text-slate-200">
-      <div role="group" aria-label="Comparison mode" className="flex gap-1">
+      <div role="group" aria-label={t('wayback.modeGroupAria')} className="flex gap-1">
         {(['swipe', 'fade', 'blink'] as const).map((id) => (
           <button
             key={id}
@@ -60,14 +66,14 @@ function CompareControls() {
             onClick={() => setMode(id)}
             className={`rounded px-2 py-0.5 ${mode === id ? 'bg-sky-500/25 text-sky-200' : 'text-slate-400'}`}
           >
-            {MODE_LABELS[id]}
+            {t(MODE_LABEL_KEYS[id])}
           </button>
         ))}
       </div>
       {mode === 'fade' && (
         <input
           type="range"
-          aria-label="Right release opacity"
+          aria-label={t('wayback.opacityAria')}
           min={0}
           max={100}
           value={opacity}
@@ -82,7 +88,7 @@ function CompareControls() {
             className="rounded border border-slate-700 px-2 py-0.5"
             onClick={() => setPaused(!paused)}
           >
-            {paused ? 'Play' : 'Pause'}
+            {paused ? t('wayback.play') : t('wayback.pause')}
           </button>
           {paused && (
             <button
@@ -90,10 +96,12 @@ function CompareControls() {
               className="rounded border border-slate-700 px-2 py-0.5"
               onClick={toggleBlink}
             >
-              Flip
+              {t('wayback.flip')}
             </button>
           )}
-          <span aria-live="off">{blinkShowAfter ? 'Right' : 'Left'}</span>
+          <span aria-live="off">
+            {blinkShowAfter ? t('wayback.right') : t('wayback.left')}
+          </span>
         </>
       )}
     </div>
@@ -108,6 +116,7 @@ function SwipeHandle({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const t = useT();
   const set = (next: number) => onChange(Math.round(Math.min(100, Math.max(0, next))));
 
   const fromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -121,7 +130,7 @@ function SwipeHandle({
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Swipe position"
+      aria-label={t('wayback.swipeAria')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={value}
@@ -321,6 +330,7 @@ export function WaybackComparator() {
   const setPicked = useWaybackStore((s) => s.setPicked);
   const setSwipe = useWaybackStore((s) => s.setSwipe);
   const setResolvedDates = useWaybackStore((s) => s.setResolvedDates);
+  const t = useT();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -362,17 +372,19 @@ export function WaybackComparator() {
       <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-slate-950 text-xs text-slate-300">
         {error ? (
           <>
-            <p role="alert">Could not load imagery releases ({error}).</p>
+            <p role="alert">
+              {t('wayback.loadError')} ({error}).
+            </p>
             <button
               type="button"
               className="rounded border border-slate-700 px-3 py-1 font-mono"
               onClick={() => setAttempt((n) => n + 1)}
             >
-              Retry
+              {t('wayback.retry')}
             </button>
           </>
         ) : (
-          <p role="status">Loading imagery releases…</p>
+          <p role="status">{t('wayback.loadingCatalog')}</p>
         )}
       </div>
     );
@@ -397,7 +409,7 @@ export function WaybackComparator() {
 
   return (
     <section
-      aria-label="Wayback comparator"
+      aria-label={t('wayback.aria')}
       className="absolute inset-0 z-20 bg-slate-950"
     >
       <SwipeMaps
@@ -407,14 +419,14 @@ export function WaybackComparator() {
         onSwipe={setSwipe}
       />
       <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between">
-        {selector('before', 'Left release', before.releaseNum)}
+        {selector('before', t('wayback.leftRelease'), before.releaseNum)}
         <p className="rounded bg-slate-950/90 px-2 py-1 text-center text-[10px] text-slate-400">
-          Dates are release dates, not capture dates.
+          {t('wayback.datesNote')}
           {catalog?.source === 'bundled' && (
-            <span className="block text-amber-300">Offline release list</span>
+            <span className="block text-amber-300">{t('wayback.offlineList')}</span>
           )}
         </p>
-        {selector('after', 'Right release', after.releaseNum)}
+        {selector('after', t('wayback.rightRelease'), after.releaseNum)}
       </div>
       <CompareControls />
     </section>

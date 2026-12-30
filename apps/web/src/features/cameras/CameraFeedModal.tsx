@@ -11,8 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 import { formatCoordDecimal } from '../../lib/geoFormat';
 import { resolveApiBaseUrl } from '../../services/apiConfig';
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Inner modal content keyed by `entity.properties.id` so switching cameras immediately
@@ -33,8 +37,10 @@ function CameraFeedModalContent({
   const [serverUpdatedTimestamp, setServerUpdatedTimestamp] = useState<string | null>(
     null,
   );
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const t = useT();
 
   const props = entity.properties;
   const meta = props.metadata;
@@ -57,8 +63,34 @@ function CameraFeedModalContent({
     closeButtonRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         onClose();
+        return;
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      );
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (e.shiftKey) {
+        if (
+          document.activeElement === first ||
+          !dialogRef.current.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (
+        document.activeElement === last ||
+        !dialogRef.current.contains(document.activeElement)
+      ) {
+        e.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -197,17 +229,18 @@ function CameraFeedModalContent({
 
   const hudTimestampLabel =
     streamFormat === 'demo-synthetic'
-      ? `SIM CLOCK ${simUtcNow}`
+      ? `${t('camera.simClock')} ${simUtcNow}`
       : streamFormat === 'hls'
-        ? 'LIVE STREAM'
+        ? t('camera.liveStream')
         : loadingSnapshot && !snapshotObjectUrl
-          ? 'LOADING...'
+          ? t('camera.loading')
           : serverUpdatedTimestamp
-            ? `UPDATED (server) ${serverUpdatedTimestamp}`
-            : 'SERVER TIME UNAVAILABLE';
+            ? `${t('camera.updatedServer')} ${serverUpdatedTimestamp}`
+            : t('camera.serverTimeUnavailable');
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="camera-modal-title"
@@ -233,7 +266,7 @@ function CameraFeedModalContent({
           <button
             ref={closeButtonRef}
             type="button"
-            aria-label="Close camera feed modal"
+            aria-label={t('camera.closeAria')}
             onClick={onClose}
             className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
           >
@@ -269,7 +302,7 @@ function CameraFeedModalContent({
             !mediaError && (
               <div className="flex h-full w-full items-center justify-center gap-2 text-xs text-slate-400">
                 <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
-                <span className="font-mono">Loading snapshot...</span>
+                <span className="font-mono">{t('camera.loadingSnapshot')}</span>
               </div>
             )}
 
@@ -339,7 +372,7 @@ function CameraFeedModalContent({
                   }}
                   className="mt-1 flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 font-mono text-xs text-sky-200 hover:bg-sky-500/25"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> Retry Snapshot
+                  <RefreshCw className="h-3.5 w-3.5" /> {t('camera.retrySnapshot')}
                 </button>
               )}
             </div>
@@ -351,10 +384,10 @@ function CameraFeedModalContent({
               <span className="flex items-center gap-1.5 rounded bg-slate-950/75 px-2 py-1 text-amber-300">
                 <Radio className="h-3.5 w-3.5 animate-pulse text-rose-400" />
                 {streamFormat === 'demo-synthetic'
-                  ? 'DEMO SYNTHETIC FEED'
+                  ? t('camera.demoFeed')
                   : streamFormat === 'hls'
-                    ? 'LIVE HLS STREAM'
-                    : `SNAPSHOT (${refreshSeconds}s)`}{' '}
+                    ? t('camera.liveHls')
+                    : `${t('camera.snapshot')} (${refreshSeconds}s)`}{' '}
                 // {String(meta.resolution ?? '1280x720')}
               </span>
               <span className="rounded bg-slate-950/75 px-2 py-1 text-slate-200">
@@ -367,7 +400,7 @@ function CameraFeedModalContent({
                 {formatCoordDecimal(coords[0] ?? 0, coords[1] ?? 0)}
               </span>
               <span className="rounded bg-slate-950/75 px-2 py-1">
-                AZIMUTH {azimuth}° // FOV {fov}°
+                {t('camera.azimuth')} {azimuth}° // FOV {fov}°
               </span>
             </div>
           </div>
@@ -379,10 +412,10 @@ function CameraFeedModalContent({
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
             <span className="truncate">
               {streamFormat === 'snapshot'
-                ? 'IP-pinned SSRF-guarded BFF media proxy.'
+                ? t('camera.proxyHint')
                 : streamFormat === 'hls'
-                  ? 'Vetted HLS.js playback.'
-                  : 'Synthetic offline preview (set DEMO_MODE=false for public webcams).'}
+                  ? t('camera.hlsHint')
+                  : t('camera.demoHint')}
             </span>
             {sourcePageUrl && (
               <a
@@ -391,7 +424,7 @@ function CameraFeedModalContent({
                 rel="noopener noreferrer"
                 className="flex shrink-0 items-center gap-1 text-sky-400 hover:text-sky-300"
               >
-                Source <ExternalLink className="h-3 w-3" />
+                {t('camera.source')} <ExternalLink className="h-3 w-3" />
               </a>
             )}
           </div>
@@ -399,14 +432,14 @@ function CameraFeedModalContent({
             {streamFormat === 'snapshot' && (
               <button
                 type="button"
-                aria-label="Refresh camera snapshot"
+                aria-label={t('camera.refreshAria')}
                 onClick={() => {
                   setMediaError(null);
                   setRefreshNonce((n) => n + 1);
                 }}
                 className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-xs text-slate-200 hover:bg-slate-800"
               >
-                <RefreshCw className="h-3 w-3" /> Refresh
+                <RefreshCw className="h-3 w-3" /> {t('camera.refresh')}
               </button>
             )}
             <button
@@ -414,7 +447,7 @@ function CameraFeedModalContent({
               onClick={onClose}
               className="rounded border border-slate-700 bg-slate-900 px-3 py-1 font-mono text-xs text-slate-200 hover:bg-slate-800"
             >
-              Close
+              {t('camera.close')}
             </button>
           </div>
         </div>

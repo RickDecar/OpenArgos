@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { LayerCategory } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useT } from '../../i18n/useLocaleStore';
 import {
   formatCoordDecimal,
   formatCoordDms,
@@ -56,6 +57,7 @@ export function EntityInspector() {
   const selectedTrail = useWorkbenchStore((s) => s.selectedTrail);
   const requestFlyTo = useWorkbenchStore((s) => s.requestFlyTo);
   const openCameraModal = useWorkbenchStore((s) => s.openCameraModal);
+  const t = useT();
 
   if (!selectedRef || !feature) return null;
 
@@ -77,7 +79,7 @@ export function EntityInspector() {
 
   return (
     <aside
-      aria-label="Entity Inspector"
+      aria-label={t('inspector.aria')}
       className="pointer-events-auto flex max-h-[calc(100vh-5.5rem)] w-84 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/90 shadow-2xl backdrop-blur-md"
     >
       {/* Header */}
@@ -104,7 +106,7 @@ export function EntityInspector() {
         </div>
         <button
           type="button"
-          aria-label="Close entity inspector"
+          aria-label={t('inspector.closeAria')}
           onClick={() => selectEntity(null)}
           className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
         >
@@ -118,7 +120,7 @@ export function EntityInspector() {
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-              WGS84 Position
+              {t('inspector.position')}
             </span>
             <button
               type="button"
@@ -132,7 +134,7 @@ export function EntityInspector() {
               }
               className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300 transition hover:bg-sky-500/20"
             >
-              <Crosshair className="h-3 w-3" /> Center
+              <Crosshair className="h-3 w-3" /> {t('inspector.center')}
             </button>
           </div>
           <p className="mt-1 font-mono text-xs text-slate-100">
@@ -192,7 +194,7 @@ export function EntityInspector() {
             onClick={() => openCameraModal(feature)}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-2 font-mono text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25"
           >
-            <Video className="h-4 w-4" /> Open Live Camera Feed
+            <Video className="h-4 w-4" /> {t('inspector.openCamera')}
           </button>
         )}
 
@@ -201,12 +203,12 @@ export function EntityInspector() {
           <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-slate-400">
               <span className="flex items-center gap-1">
-                <Route className="h-3 w-3 text-sky-400" /> Recent Track History
+                <Route className="h-3 w-3 text-sky-400" /> {t('inspector.trackHistory')}
               </span>
               <span className="text-sky-300">{trail.length} pts</span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">
-              Track vector projected on globe. Latest fix:{' '}
+              {t('inspector.trackProjected')}{' '}
               <span className="font-mono text-slate-200">
                 {new Date(props.timestamp).toISOString().slice(11, 19)} UTC
               </span>
@@ -217,7 +219,7 @@ export function EntityInspector() {
         {/* Structured Metadata Table */}
         <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
           <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-            Entity Metadata
+            {t('inspector.metadata')}
           </div>
           <dl className="space-y-1.5 text-xs">
             {metadataEntries.map(([key, value]) => (
@@ -236,7 +238,7 @@ export function EntityInspector() {
 
         {/* Attribution Footer */}
         <div className="border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-500">
-          Source: {props.sourceAttribution}
+          {t('inspector.source')} {props.sourceAttribution}
         </div>
       </div>
     </aside>

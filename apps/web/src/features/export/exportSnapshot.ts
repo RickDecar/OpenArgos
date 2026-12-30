@@ -41,7 +41,7 @@ function drawPill(
   ctx.restore();
 }
 
-/** Wraps attribution tokens onto as many lines as needed so no visible source is ever dropped. */
+/** Wraps attribution tokens onto as many lines as needed so no visible source or URL is ever clipped. */
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -51,11 +51,34 @@ function wrapTextLines(
   const segments = text.split(' · ');
   const lines: string[] = [];
   let current = '';
+
+  const pushWrapped = (segment: string) => {
+    const words = segment.split(' ');
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    if (line) lines.push(line);
+  };
+
   for (const segment of segments) {
     const candidate = current ? `${current} · ${segment}` : segment;
     if (current && ctx.measureText(candidate).width > maxWidth) {
       lines.push(current);
-      current = segment;
+      if (ctx.measureText(segment).width > maxWidth) {
+        pushWrapped(segment);
+        current = '';
+      } else {
+        current = segment;
+      }
+    } else if (!current && ctx.measureText(segment).width > maxWidth) {
+      pushWrapped(segment);
     } else {
       current = candidate;
     }
@@ -247,10 +270,14 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
     if (state.activeMode === 'chronolocation') {
       sourceLabels.push('OpenArgos SunCalc');
     }
+    const terrainActive = state.terrain3dEnabled && state.activeMode === 'globe';
+    const basemapLabel = terrainActive
+      ? 'Basemap: © OpenFreeMap / © OpenStreetMap contributors · Terrain: AWS Open Data / © Mapzen Joerd (ArcticDEM NSF/NGA, EU-DEM, USGS, ETOPO1, Geoscience Australia, Austria, Canada, INEGI, LINZ, Kartverket, UK EA) https://github.com/tilezen/joerd/blob/master/docs/attribution.md'
+      : 'Basemap: © OpenFreeMap / © OpenStreetMap contributors';
     const attributionLine =
       sourceLabels.length > 0
-        ? `Basemap: OpenFreeMap / OpenStreetMap · Layers: ${sourceLabels.join(' · ')}`
-        : 'Basemap: OpenFreeMap / OpenStreetMap';
+        ? `${basemapLabel} · Layers: ${sourceLabels.join(' · ')}`
+        : basemapLabel;
 
     drawAttributionFooter(
       ctx,

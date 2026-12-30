@@ -311,7 +311,7 @@ export function createNasaEonetProvider(
     styleHint: {
       color: '#fb923c',
       icon: 'flame',
-      clusterable: false,
+      clusterable: true,
       rotateByHeading: false,
       showTrailOnSelect: false,
     },

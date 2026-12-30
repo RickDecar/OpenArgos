@@ -553,7 +553,7 @@ export class AisMaritimeProvider implements DataLayerProvider<VesselMetadata> {
   readonly styleHint = {
     color: '#34d399',
     icon: 'ship' as const,
-    clusterable: false,
+    clusterable: true,
     rotateByHeading: true,
     showTrailOnSelect: true,
   };

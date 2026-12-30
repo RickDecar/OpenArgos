@@ -41,6 +41,7 @@ export function hydrateStoresFromUrl(search: string): void {
     ...(parsed.mode !== undefined ? { activeMode: parsed.mode } : {}),
     ...(parsed.projection !== undefined ? { projection: parsed.projection } : {}),
     ...(parsed.buildings !== undefined ? { buildings3dEnabled: parsed.buildings } : {}),
+    ...(parsed.terrain !== undefined ? { terrain3dEnabled: parsed.terrain } : {}),
     ...(parsed.disabledLayers ? { enabledLayers: nextEnabledLayers } : {}),
     ...(parsed.layerFilters ? { layerFilters: parsed.layerFilters } : {}),
   });
@@ -113,6 +114,7 @@ export function snapshotPermalinkState(): PermalinkState {
     bearing: wb.cameraPose.bearing,
     projection: wb.projection,
     buildings: wb.buildings3dEnabled,
+    terrain: wb.terrain3dEnabled,
     disabledLayers,
     layerFilters: wb.layerFilters,
     chronoTarget: chrono.target,
@@ -168,6 +170,7 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
         state.cameraPose !== prev.cameraPose ||
         state.projection !== prev.projection ||
         state.buildings3dEnabled !== prev.buildings3dEnabled ||
+        state.terrain3dEnabled !== prev.terrain3dEnabled ||
         state.enabledLayers !== prev.enabledLayers ||
         state.layerFilters !== prev.layerFilters
       ) {

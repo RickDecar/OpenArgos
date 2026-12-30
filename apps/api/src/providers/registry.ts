@@ -7,6 +7,7 @@ import {
   type ProviderStreamEvent,
 } from '@openargos/shared';
 import { createUsgsEarthquakesProvider } from './earthquakes/usgs.provider.js';
+import { createCelestrakSatellitesProvider } from './satellites/celestrak.provider.js';
 
 /** Callback invoked when any registered provider emits a live stream event. */
 export type ProviderEventListener = (layerId: string, event: ProviderStreamEvent) => void;
@@ -134,4 +135,5 @@ export class ProviderRegistry {
  */
 export function registerCommunityProviders(registry: ProviderRegistry): void {
   registry.register(createUsgsEarthquakesProvider());
+  registry.register(createCelestrakSatellitesProvider());
 }

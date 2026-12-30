@@ -20,6 +20,8 @@ import {
   buildCurrentPermalinkUrl,
   usePermalinkSync,
 } from '../features/permalink/usePermalinkSync';
+import { SearchBox } from '../features/search/SearchBox';
+import { MeasureTool } from '../features/measure/MeasureTool';
 import { LazyErrorBoundary } from './LazyErrorBoundary';
 
 const CameraFeedModal = lazy(() =>
@@ -238,6 +240,7 @@ export function App() {
 
         {/* Export Actions, Live Status & Clock */}
         <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] sm:gap-2">
+          <SearchBox />
           <WorkbenchActions />
           {dataModeBadge === 'mixed' && (
             <span
@@ -298,6 +301,8 @@ export function App() {
             </Suspense>
           </LazyErrorBoundary>
         )}
+
+        {activeMode === 'globe' && <MeasureTool />}
 
         <CoordinateReadout />
       </main>

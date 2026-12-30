@@ -1,4 +1,5 @@
 import {
+  APP_USER_AGENT,
   createPointEntityFeature,
   createPollingProvider,
   type DataLayerProvider,
@@ -217,7 +218,7 @@ export function createUsgsEarthquakesProvider(
       const res = await fetchFn(feedUrl, {
         headers: {
           Accept: 'application/geo+json, application/json',
-          'User-Agent': 'OpenArgos/1.0',
+          'User-Agent': APP_USER_AGENT,
         },
         signal,
       });

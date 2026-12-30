@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  classifyOrbit,
+  createCelestrakSatellitesProvider,
+  parseOmmPayload,
+  toSatelliteFeature,
+} from '../providers/satellites/celestrak.provider.js';
+
+/** Recorded-style CelesTrak OMM record (ISS). */
+const ISS = {
+  OBJECT_NAME: 'ISS (ZARYA)',
+  OBJECT_ID: '1998-067A',
+  EPOCH: '2026-12-29T12:00:00.000000',
+  MEAN_MOTION: 15.5,
+  ECCENTRICITY: 0.0005,
+  INCLINATION: 51.64,
+  RA_OF_ASC_NODE: 120,
+  ARG_OF_PERICENTER: 80,
+  MEAN_ANOMALY: 40,
+  EPHEMERIS_TYPE: 0,
+  CLASSIFICATION_TYPE: 'U',
+  NORAD_CAT_ID: 25544,
+  ELEMENT_SET_NO: 999,
+  REV_AT_EPOCH: 45000,
+  BSTAR: 0.0002,
+  MEAN_MOTION_DOT: 0.0001,
+  MEAN_MOTION_DDOT: 0,
+};
+const NOW = Date.parse('2026-12-29T13:00:00.000Z');
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+const live = { demoMode: false, logger };
+const ok = () => Promise.resolve(new Response(JSON.stringify([ISS])));
+
+describe('CelesTrak satellites provider', () => {
+  it('propagates an element set to a plausible LEO position with a track', () => {
+    const [record] = parseOmmPayload([ISS]);
+    const feature = toSatelliteFeature(record!, NOW, false)!;
+    expect(feature.properties.metadata).toMatchObject({
+      noradId: '25544',
+      orbit: 'LEO',
+      simulated: false,
+    });
+    expect(feature.properties.metadata.altitudeKm).toBeGreaterThan(350);
+    expect(feature.properties.metadata.altitudeKm).toBeLessThan(450);
+    expect(feature.properties.metadata.speedKmS).toBeCloseTo(7.66, 1);
+    expect(feature.properties.trail?.length).toBeGreaterThan(10);
+    const [, lat] = (feature.geometry as { coordinates: number[] }).coordinates;
+    expect(Math.abs(lat!)).toBeLessThanOrEqual(52);
+  });
+
+  it('rejects malformed records and non-array payloads', () => {
+    expect(parseOmmPayload({ error: 'nope' })).toEqual([]);
+    expect(
+      parseOmmPayload([
+        null,
+        { ...ISS, MEAN_MOTION: 'abc' },
+        { ...ISS, ECCENTRICITY: 2 },
+        { ...ISS, OBJECT_NAME: '' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('classifies orbits by altitude', () => {
+    expect([400, 20_200, 35_786, 39_000].map(classifyOrbit)).toEqual([
+      'LEO',
+      'MEO',
+      'GEO',
+      'HEO',
+    ]);
+  });
+
+  it('serves labelled synthetic satellites in DEMO_MODE without network', async () => {
+    const fetchFn = vi.fn();
+    const provider = createCelestrakSatellitesProvider({ fetchFn, now: () => NOW });
+    const { features } = await provider.fetchSnapshot({}, { demoMode: true, logger });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(features).toHaveLength(10);
+    for (const f of features) {
+      expect(f.properties.label.startsWith('[DEMO] ')).toBe(true);
+      expect(f.properties.sourceAttribution).toContain('DEMO');
+      expect(f.properties.sourceAttribution).not.toContain('CelesTrak');
+      expect(f.properties.metadata.simulated).toBe(true);
+    }
+    const orbits = new Set(features.map((f) => f.properties.metadata['orbit']));
+    expect([...orbits].sort()).toEqual(['GEO', 'LEO', 'MEO']);
+    const geo = await provider.fetchSnapshot(
+      { filters: { orbit: 'GEO' } },
+      { demoMode: true, logger },
+    );
+    expect(geo.features).toHaveLength(2);
+    // The select must offer a neutral choice, or the UI looks pre-filtered.
+    expect(provider.filters.find((f) => f.id === 'orbit')?.options?.[0]?.value).toBe(
+      'all',
+    );
+  });
+
+  it('downloads elements once per two hours but moves satellites every poll', async () => {
+    let time = NOW;
+    const fetchFn = vi.fn(ok);
+    const provider = createCelestrakSatellitesProvider({ fetchFn, now: () => time });
+    const first = await provider.fetchSnapshot({}, live);
+    time += 60_000;
+    const second = await provider.fetchSnapshot({}, live);
+    expect(fetchFn).toHaveBeenCalledTimes(4); // one per CelesTrak group
+    expect(second.features[0]?.geometry).not.toEqual(first.features[0]?.geometry);
+    time += 2 * 60 * 60 * 1000;
+    await provider.fetchSnapshot({}, live);
+    expect(fetchFn).toHaveBeenCalledTimes(8);
+  });
+
+  it.each([
+    ['HTTP 500', () => Promise.resolve(new Response('x', { status: 500 }))],
+    ['timeout', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+    ['bad JSON', () => Promise.resolve(new Response('<html>'))],
+  ])('goes offline on %s without hammering CelesTrak', async (_name, impl) => {
+    let time = NOW;
+    const fetchFn = vi.fn(impl);
+    const provider = createCelestrakSatellitesProvider({ fetchFn, now: () => time });
+    expect((await provider.fetchSnapshot({}, live)).features).toEqual([]);
+    expect((await provider.healthCheck()).status).toBe('offline');
+    time += 5 * 60_000;
+    await provider.fetchSnapshot({}, live);
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the previous elements when a later download fails', async () => {
+    let time = NOW;
+    const fetchFn = vi.fn(ok);
+    const provider = createCelestrakSatellitesProvider({ fetchFn, now: () => time });
+    await provider.fetchSnapshot({}, live);
+    fetchFn.mockImplementation(() => Promise.reject(new Error('down')));
+    time += 3 * 60 * 60 * 1000;
+    expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(1);
+  });
+});

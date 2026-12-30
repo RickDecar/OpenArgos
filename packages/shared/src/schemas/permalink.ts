@@ -7,6 +7,14 @@ export const permalinkModeSchema = z.enum(['globe', 'chronolocation', 'wayback']
 export const permalinkProjectionSchema = z.enum(['globe', 'mercator']);
 
 const layerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
+const filterIdSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,39}$/);
+const MAX_FILTER_ENTRIES = 24;
+export const MAX_FILTER_TEXT = 64;
+const filterValueSchema = z.union([
+  z.string().max(MAX_FILTER_TEXT),
+  z.number().finite(),
+  z.boolean(),
+]);
 
 /** Full validated URL permalink state for OpenArgos. */
 export const permalinkStateSchema = z.object({
@@ -19,6 +27,9 @@ export const permalinkStateSchema = z.object({
   projection: permalinkProjectionSchema,
   buildings: z.boolean(),
   disabledLayers: z.array(layerIdSchema).max(32),
+  layerFilters: z
+    .record(layerIdSchema, z.record(filterIdSchema, filterValueSchema))
+    .optional(),
   chronoTarget: z
     .object({
       lon: z.number().finite().min(-180).max(180),
@@ -46,6 +57,63 @@ function parseIntStrict(raw: string | null): number | undefined {
   if (raw === null || !/^\d+$/.test(raw.trim())) return undefined;
   const n = Number(raw.trim());
   return Number.isSafeInteger(n) ? n : undefined;
+}
+
+/** Decodes `<layer>.<filter>.<s|n|b><value>`; returns `null` for anything malformed. */
+function parseFilterParam(raw: string) {
+  const match = /^([^.]+)\.([^.]+)\.([snb])(.*)$/s.exec(raw);
+  if (!match) return null;
+  const [, layerId = '', filterId = '', type, text = ''] = match;
+  if (!layerIdSchema.safeParse(layerId).success) return null;
+  if (!filterIdSchema.safeParse(filterId).success) return null;
+
+  let value: string | number | boolean | undefined;
+  if (type === 's') value = text;
+  else if (type === 'n') value = parseFiniteNumber(text);
+  else if (text === '1' || text === '0') value = text === '1';
+  const parsed = filterValueSchema.safeParse(value);
+  return parsed.success ? { layerId, filterId, value: parsed.data } : null;
+}
+
+/**
+ * Makes user-typed filter state safe to serialize: long text is truncated and entries
+ * with invalid ids or values are dropped instead of failing schema validation.
+ */
+function sanitizeLayerFilters(
+  layerFilters: PermalinkState['layerFilters'],
+): NonNullable<PermalinkState['layerFilters']> {
+  const safe: NonNullable<PermalinkState['layerFilters']> = {};
+  for (const [layerId, values] of Object.entries(layerFilters ?? {})) {
+    if (!layerIdSchema.safeParse(layerId).success) continue;
+    for (const [filterId, raw] of Object.entries(values)) {
+      if (!filterIdSchema.safeParse(filterId).success) continue;
+      const value = filterValueSchema.safeParse(
+        typeof raw === 'string' ? raw.slice(0, MAX_FILTER_TEXT) : raw,
+      );
+      if (value.success) safe[layerId] = { ...safe[layerId], [filterId]: value.data };
+    }
+  }
+  return safe;
+}
+
+/** Encodes active filters, skipping values that mean "no filtering". */
+function encodeFilterParams(
+  layerFilters: NonNullable<PermalinkState['layerFilters']>,
+): string[] {
+  const encoded: string[] = [];
+  for (const [layerId, values] of Object.entries(layerFilters)) {
+    for (const [filterId, value] of Object.entries(values)) {
+      if (value === '' || value === 'all' || value === false) continue;
+      const tag =
+        typeof value === 'string'
+          ? `s${value}`
+          : typeof value === 'number'
+            ? `n${value}`
+            : 'b1';
+      encoded.push(`${layerId}.${filterId}.${tag}`);
+    }
+  }
+  return encoded.sort().slice(0, MAX_FILTER_ENTRIES);
 }
 
 /**
@@ -119,6 +187,16 @@ export function parsePermalink(search: string): PartialPermalinkState {
     }
   }
 
+  for (const raw of params.getAll('f').slice(0, MAX_FILTER_ENTRIES)) {
+    const entry = parseFilterParam(raw);
+    if (!entry) continue;
+    result.layerFilters ??= {};
+    result.layerFilters[entry.layerId] = {
+      ...result.layerFilters[entry.layerId],
+      [entry.filterId]: entry.value,
+    };
+  }
+
   const clon = z
     .number()
     .finite()
@@ -179,7 +257,10 @@ export function parsePermalink(search: string): PartialPermalinkState {
  * Keeps URLs compact by omitting default values and mode-specific params when not active.
  */
 export function serializePermalink(state: PermalinkState): string {
-  const valid = permalinkStateSchema.parse(state);
+  const valid = permalinkStateSchema.parse({
+    ...state,
+    layerFilters: sanitizeLayerFilters(state.layerFilters),
+  });
   const params = new URLSearchParams();
 
   params.set('mode', valid.mode);
@@ -193,6 +274,10 @@ export function serializePermalink(state: PermalinkState): string {
 
   if (valid.disabledLayers.length > 0) {
     params.set('off', [...valid.disabledLayers].sort().join(','));
+  }
+
+  for (const entry of encodeFilterParams(valid.layerFilters ?? {})) {
+    params.append('f', entry);
   }
 
   if (valid.mode === 'chronolocation' || valid.chronoTarget) {

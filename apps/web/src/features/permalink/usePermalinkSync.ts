@@ -41,6 +41,7 @@ export function hydrateStoresFromUrl(search: string): void {
     ...(parsed.projection !== undefined ? { projection: parsed.projection } : {}),
     ...(parsed.buildings !== undefined ? { buildings3dEnabled: parsed.buildings } : {}),
     ...(parsed.disabledLayers ? { enabledLayers: nextEnabledLayers } : {}),
+    ...(parsed.layerFilters ? { layerFilters: parsed.layerFilters } : {}),
   });
 
   if (
@@ -97,6 +98,7 @@ export function snapshotPermalinkState(): PermalinkState {
     projection: wb.projection,
     buildings: wb.buildings3dEnabled,
     disabledLayers,
+    layerFilters: wb.layerFilters,
     chronoTarget: chrono.target,
     chronoTimeIso: new Date(chrono.timeMs).toISOString(),
     chronoHeightMeters: chrono.objectHeightMeters,
@@ -145,7 +147,8 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
         state.cameraPose !== prev.cameraPose ||
         state.projection !== prev.projection ||
         state.buildings3dEnabled !== prev.buildings3dEnabled ||
-        state.enabledLayers !== prev.enabledLayers
+        state.enabledLayers !== prev.enabledLayers ||
+        state.layerFilters !== prev.layerFilters
       ) {
         schedule();
       }

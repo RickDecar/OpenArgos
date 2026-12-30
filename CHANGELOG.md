@@ -2,6 +2,19 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- **Satellite layer (`celestrak-satellites`):** SGP4 propagation of public CelesTrak GP elements (groups `stations`, `visual`, `gps-ops`, `geo`), LEO/MEO/GEO/HEO classification, name/NORAD, orbit and altitude filters, and a 45-minute track. Elements are refreshed every two hours; `DEMO_MODE` uses fictitious objects labelled `[DEMO]` with no network access.
+- **Search:** Offline coordinate parser (decimal and basic DMS) and `GET /api/geocode` backed by Nominatim with cache, 1 request/s queue, timeout and offline demo catalog.
+- **Geodesic ruler:** Great-circle segments with distance and initial bearing, undo and clear.
+- **Permalinks:** Active layer filters are encoded as validated, size-capped `f` parameters.
+
+### Fixed
+
+- Selected tracks crossing the antimeridian no longer draw a line across the whole map.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

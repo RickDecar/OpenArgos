@@ -209,12 +209,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   selectEntity: (selectedRef) => set({ selectedRef }),
   setCameraPose: (cameraPose) => set({ cameraPose }),
   requestFlyTo: (target) =>
-    set({
+    set((state) => ({
       flyToRequest: {
         ...target,
         nonce: Date.now() + Math.random(),
       },
-    }),
+      // The globe cannot report its pose while hidden behind the comparator.
+      ...(state.activeMode === 'wayback'
+        ? { cameraPose: { ...state.cameraPose, ...target } }
+        : {}),
+    })),
   setProjection: (projection) => set({ projection }),
   setBuildings3dEnabled: (buildings3dEnabled) => set({ buildings3dEnabled }),
   setLayerPanelOpen: (layerPanelOpen) => set({ layerPanelOpen }),

@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useWaybackStore } from '../wayback/useWaybackStore';
 import { formatCoordDecimal } from '../../lib/geoFormat';
@@ -177,7 +178,7 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
       ctx,
       width,
       height,
-      `OPENARGOS v1.0.0 · WAYBACK · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
+      `OPENARGOS v${APP_VERSION} · WAYBACK · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
       'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     );
   } else {
@@ -239,7 +240,7 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
       ctx,
       width,
       height,
-      `OPENARGOS v1.0.0${dataTag} · ${modeLabel} · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
+      `OPENARGOS v${APP_VERSION}${dataTag} · ${modeLabel} · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
       attributionLine,
     );
   }

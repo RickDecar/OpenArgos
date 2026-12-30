@@ -1,13 +1,18 @@
 import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
-import { applyLayerFilters, type LayerDescriptor } from '@openargos/shared';
+import {
+  applyLayerFilters,
+  unwrapLongitudes,
+  type LayerDescriptor,
+} from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useMeasureStore } from '../measure/useMeasureStore';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
 import { attachBasemapReadiness } from './tileReadiness';
 
-type ShadowOverlayHandle = {
+type OverlayHandle = {
   raise: () => void;
   dispose: () => void;
 };
@@ -38,8 +43,10 @@ export function GlobeViewport() {
     if (!containerRef.current) return;
 
     let disposed = false;
-    let shadowOverlay: ShadowOverlayHandle | null = null;
+    let shadowOverlay: OverlayHandle | null = null;
     let shadowOverlayLoading = false;
+    let measureOverlay: OverlayHandle | null = null;
+    let measureOverlayLoading = false;
     const viewportEl = containerRef.current.parentElement;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
@@ -71,6 +78,22 @@ export function GlobeViewport() {
         })
         .catch(() => {
           shadowOverlayLoading = false;
+        });
+    };
+
+    const ensureMeasureOverlay = () => {
+      if (disposed || measureOverlay || measureOverlayLoading) return;
+      if (!styleLoadedRef.current || !useMeasureStore.getState().active) return;
+      measureOverlayLoading = true;
+      void import('../measure/measureOverlay')
+        .then(({ attachMeasureOverlay }) => {
+          measureOverlayLoading = false;
+          if (disposed) return;
+          measureOverlay ??= attachMeasureOverlay(map);
+        })
+        .catch((err: unknown) => {
+          measureOverlayLoading = false;
+          console.warn('[OpenArgos] Could not load the ruler overlay', err);
         });
     };
 
@@ -138,6 +161,7 @@ export function GlobeViewport() {
         map.on('click', symbolLayerId, (e) => {
           // In other modes a click has its own meaning (e.g. pinning the sun target).
           if (useWorkbenchStore.getState().activeMode !== 'globe') return;
+          if (useMeasureStore.getState().active) return;
           const hit = e.features?.[0];
           const entityId = hit?.properties?.id;
           if (typeof entityId === 'string') {
@@ -149,10 +173,12 @@ export function GlobeViewport() {
         });
 
         map.on('mouseenter', symbolLayerId, () => {
+          if (useMeasureStore.getState().active) return;
           map.getCanvas().style.cursor = 'pointer';
         });
 
         map.on('mouseleave', symbolLayerId, () => {
+          if (useMeasureStore.getState().active) return;
           map.getCanvas().style.cursor = '';
         });
       }
@@ -225,7 +251,7 @@ export function GlobeViewport() {
                 type: 'Feature',
                 geometry: {
                   type: 'LineString',
-                  coordinates: trail.map((pt) => [pt.lon, pt.lat]),
+                  coordinates: unwrapLongitudes(trail),
                 },
                 properties: { color },
               },
@@ -278,6 +304,7 @@ export function GlobeViewport() {
       }
       // Lazy-attach on style.load (without waiting for remote tiles) when chronolocation is active.
       ensureShadowOverlay();
+      ensureMeasureOverlay();
     });
 
     map.on('load', async () => {
@@ -325,11 +352,14 @@ export function GlobeViewport() {
       layersReadyRef.current = true;
       syncSources();
       shadowOverlay?.raise();
+      measureOverlay?.raise();
     });
 
     // Throttled camera pose emission using wrapped longitude ([-180, 180])
     let lastPoseEmit = 0;
     const emitCameraPose = (force = false) => {
+      // Behind the comparator the Wayback maps own the camera pose.
+      if (useWorkbenchStore.getState().activeMode === 'wayback') return;
       const now = Date.now();
       if (!force && now - lastPoseEmit < POSE_THROTTLE_MS) return;
       lastPoseEmit = now;
@@ -378,7 +408,8 @@ export function GlobeViewport() {
 
       if (state.flyToRequest && state.flyToRequest !== prev.flyToRequest) {
         const req = state.flyToRequest;
-        map.flyTo({
+        const hidden = state.activeMode === 'wayback';
+        map[hidden ? 'jumpTo' : 'flyTo']({
           center: [req.lon, req.lat],
           zoom: req.zoom ?? Math.max(map.getZoom(), 9),
           pitch: req.pitch ?? map.getPitch(),
@@ -389,11 +420,15 @@ export function GlobeViewport() {
       }
     });
 
+    const unsubMeasure = useMeasureStore.subscribe(ensureMeasureOverlay);
+
     const registeredSet = registeredLayerIdsRef.current;
 
     return () => {
       disposed = true;
       unsubStore();
+      unsubMeasure();
+      measureOverlay?.dispose();
       basemapReadiness.dispose();
       shadowOverlay?.dispose();
       styleLoadedRef.current = false;

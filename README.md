@@ -1,18 +1,22 @@
-# OpenArgos `v1.0.0`
+# OpenArgos `v1.1.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
-1. **Live 3D Globe (Real-Time Telemetry):** Interactive MapLibre GL JS v5 3D globe with extruded 3D OpenStreetMap buildings, toggleable OSINT data layers with live counters and filters (ADS-B aviation, AIS maritime, public cameras, and the USGS Earthquakes reference plugin), entity inspection, and trajectory trails.
+1. **Live 3D Globe (Real-Time Telemetry):** Interactive MapLibre GL JS v5 3D globe with extruded 3D OpenStreetMap buildings, toggleable OSINT data layers with live counters and filters (ADS-B aviation, AIS maritime, public cameras, satellites, and the USGS Earthquakes reference plugin), entity inspection, and trajectory trails.
 2. **Sun & Shadow Chronolocation:** Client-side astronomical engine (`suncalc`) to project solar azimuth, sunrise/sunset vectors, and geodesic shadows for configurable object heights with UTC date/time scrubbing and polar/horizon edge handling.
 3. **Satellite Wayback Comparator:** Synchronized split-screen swipe viewer comparing historical Esri World Imagery Wayback releases over the active camera coordinates.
 
 ---
 
-## Key Capabilities (v1.0.0)
+## Key Capabilities (v1.1.0)
+
+- **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours), with orbit filters and a recent ground track. `DEMO_MODE` uses fictitious, clearly labelled objects.
+- **Place & Coordinate Search:** Decimal and DMS coordinates are parsed offline in the browser; place names go through `GET /api/geocode` (OpenStreetMap Nominatim, cached and rate limited to 1 request/s). `DEMO_MODE` answers from a small offline catalog.
+- **Geodesic Ruler:** Multi-point great-circle distance (m / km / nm) with initial bearing per segment.
 
 - **Zero-Key Offline-First DX (`DEMO_MODE=true`):** Runs locally with realistic simulated telemetry and bundled fallback catalogs out of the box—no API keys required.
 - **Community Provider SDK & Reference Plugin:** Build new public OSINT layers with `createPollingProvider` (`@openargos/shared`) without touching the frontend. See [`docs/PROVIDERS.md`](./docs/PROVIDERS.md) and the built-in **USGS Earthquakes (24h)** reference plugin.
-- **Shareable URL Permalinks:** Zod-validated, debounced URL state capturing camera pose, projection, 3D buildings, active tool mode, layer toggles, chronolocation target/time/height, and Wayback releases/swipe position. Corrupt or out-of-range query parameters are safely ignored.
+- **Shareable URL Permalinks:** Zod-validated, debounced URL state capturing camera pose, projection, 3D buildings, active tool mode, layer toggles and filters, chronolocation target/time/height, and Wayback releases/swipe position. Corrupt or out-of-range query parameters are safely ignored.
 - **GeoJSON & PNG Snapshot Export:** Download currently visible filtered entities (and active Sun & Shadow overlays) as attributed RFC 7946 GeoJSON with UTC timestamps, or capture a non-blank PNG viewport snapshot (supporting both 3D Globe and split-screen Wayback) stamped with UTC timestamp, coordinates, and legal attribution.
 
 ---
@@ -74,6 +78,7 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 2 (Completed):** Live public OSINT feeds — ADSB.lol / OpenSky Network (BBOX queries, TTL caching, 429 backoff, live trail ring-buffer), AISStream WebSocket bridge (with `ShipStaticData` enrichment and honest DEMO fallback when no key is set), extensible public camera directory (`CAMERAS_CATALOG_PATH`), SSRF-guarded BFF media proxy, and HLS.js / snapshot modal player.
 - **Milestone 3 (Completed):** Sun & Shadow chronolocation (`suncalc`, pinnable target, UTC date/time scrubbing, shadow and sunrise/sunset azimuth overlays, flat-ground estimate) and Esri World Imagery Wayback swipe comparator with a cached release catalog (`GET /api/wayback/releases`, bundled fallback in `DEMO_MODE`).
 - **Milestone 4 (Completed — v1.0.0):** Community Provider SDK (`createPollingProvider`) & USGS Earthquakes reference plugin, Zod-validated URL permalinks, GeoJSON & non-blank PNG snapshot export, lazy route/vendor code-splitting performance hardening, CI/CD Docker build verification, and v1.0.0 release.
+- **Milestone 5 (v1.1.0):** Satellite layer (CelesTrak GP + SGP4), place/coordinate search, geodesic ruler, and layer filters in URL permalinks.
 
 ---
 
@@ -83,7 +88,7 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 - **Public & Open Data Only:** OpenArgos does not include, endorse, or support scrapers that bypass authentication, paywalls, rate limits, or access controls.
 - **No PII Harvesting / No Stalking:** Do not use this software to track private individuals, harass people, or violate privacy and data protection laws (such as GDPR or local telecommunications/surveillance regulations).
-- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, Esri World Imagery Wayback, and public webcam operators).
+- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, CelesTrak, OpenStreetMap Nominatim, Esri World Imagery Wayback, and public webcam operators).
 
 ---
 

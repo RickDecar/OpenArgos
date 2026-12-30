@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import {
+  APP_USER_AGENT,
   boundingBoxSchema,
+  geocodeQuerySchema,
   type BoundingBox,
   type EntityCollection,
   type FilterValues,
@@ -20,6 +22,7 @@ import {
   UpstreamTimeoutError,
   type SafeUrlOptions,
 } from './security/ssrf.js';
+import { createGeocodeService, GeocodeBusyError } from './services/geocode.js';
 import { createWaybackService } from './services/wayback.js';
 
 /** Optional runtime dependencies injectable into `createApp` for unit testing. */
@@ -29,6 +32,7 @@ export interface CreateAppOptions {
   mediaMaxBytes?: number;
   mediaTimeoutMs?: number;
   waybackFetchFn?: typeof fetch;
+  geocodeFetchFn?: typeof fetch;
 }
 
 interface CachedMedia {
@@ -136,6 +140,10 @@ export function createApp(
     fetchFn: options.waybackFetchFn,
     onWarn: (message) => registry.getContext().logger.warn(message),
   });
+  const geocoder = createGeocodeService({
+    demoMode: env.DEMO_MODE,
+    fetchFn: options.geocodeFetchFn,
+  });
   const mediaCache = new TtlCache<CachedMedia>(30_000, 50);
   const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
   const mediaMaxBytes = options.mediaMaxBytes ?? DEFAULT_MAX_MEDIA_BYTES;
@@ -159,6 +167,26 @@ export function createApp(
   );
 
   app.get('/api/wayback/releases', async (c) => c.json(await wayback.getCatalog()));
+
+  app.get('/api/geocode', async (c) => {
+    const query = geocodeQuerySchema.safeParse(c.req.query('q'));
+    if (!query.success) {
+      return c.json({ error: 'Invalid q parameter. Expected 2 to 120 characters.' }, 400);
+    }
+    try {
+      return c.json(await geocoder.search(query.data));
+    } catch (err) {
+      if (err instanceof GeocodeBusyError) {
+        return c.json({ error: err.message }, 429);
+      }
+      // The query itself is not logged: it may describe what someone is investigating.
+      registry.getContext().logger.warn('Geocoder request failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      const timedOut = err instanceof Error && err.name === 'TimeoutError';
+      return c.json({ error: 'Geocoder unavailable' }, timedOut ? 504 : 502);
+    }
+  });
 
   app.get('/api/health', async (c) => {
     const layers = await registry.listDescriptors();
@@ -321,7 +349,7 @@ export function createApp(
           ...options.safeUrlOptions,
         });
         const upstream = await options.fetchFn(pinned.url.toString(), {
-          headers: { Accept: 'image/*', 'User-Agent': 'OpenArgos/1.0' },
+          headers: { Accept: 'image/*', 'User-Agent': APP_USER_AGENT },
           redirect: 'error',
           signal: AbortSignal.timeout(mediaTimeoutMs),
         });

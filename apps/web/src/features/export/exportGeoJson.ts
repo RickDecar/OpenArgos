@@ -1,5 +1,9 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { applyLayerFilters, type ProviderAttribution } from '@openargos/shared';
+import {
+  APP_VERSION,
+  applyLayerFilters,
+  type ProviderAttribution,
+} from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
 
@@ -136,7 +140,7 @@ export async function buildExportGeoJson(
   return {
     type: 'FeatureCollection',
     metadata: {
-      generator: 'OpenArgos v1.0.0',
+      generator: `OpenArgos v${APP_VERSION}`,
       exportedAt,
       mode: state.activeMode,
       demoMode: dataMode !== 'live',

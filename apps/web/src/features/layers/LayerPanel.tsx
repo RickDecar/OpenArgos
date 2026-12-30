@@ -15,6 +15,7 @@ import {
   Ship,
 } from 'lucide-react';
 import {
+  MAX_FILTER_TEXT,
   applyLayerFilters,
   type LayerCategory,
   type LayerDescriptor,
@@ -167,6 +168,7 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
                 <input
                   key={f.id}
                   type="text"
+                  maxLength={MAX_FILTER_TEXT}
                   aria-label={f.label}
                   value={typeof val === 'string' ? val : ''}
                   onChange={(e) => setLayerFilter(layer.id, f.id, e.target.value)}

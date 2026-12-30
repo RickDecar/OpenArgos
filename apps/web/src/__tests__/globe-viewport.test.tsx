@@ -16,6 +16,7 @@ const mapState = vi.hoisted(() => ({
   setProjection: vi.fn(),
   setLayoutProperty: vi.fn(),
   flyTo: vi.fn(),
+  jumpTo: vi.fn(),
   remove: vi.fn(),
 }));
 
@@ -61,6 +62,9 @@ vi.mock('maplibre-gl', () => {
     }
     flyTo(opts: unknown) {
       mapState.flyTo(opts);
+    }
+    jumpTo(opts: unknown) {
+      mapState.jumpTo(opts);
     }
     getCanvas() {
       return { style: { cursor: '' } };
@@ -143,6 +147,7 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
     mapState.setProjection.mockClear();
     mapState.setLayoutProperty.mockClear();
     mapState.flyTo.mockClear();
+    mapState.jumpTo.mockClear();
     mapState.remove.mockClear();
 
     useWorkbenchStore.setState({
@@ -155,6 +160,31 @@ describe('GlobeViewport icon ordering (R2) and projection/buildings toggles (B8 
       selectedRef: null,
       flyToRequest: null,
     });
+  });
+
+  it('keeps the searched pose while hidden behind the Wayback comparator', () => {
+    const pose = { lon: 2, lat: 48, zoom: 9, pitch: 20, bearing: 5 };
+    useWorkbenchStore.setState({ activeMode: 'wayback', cameraPose: pose });
+    const view = render(<GlobeViewport />);
+
+    useWorkbenchStore.getState().requestFlyTo({ lon: -3.7, lat: 40.4, zoom: 14 });
+    // The hidden map reports its own (stale) center; it must not win.
+    emitMapEvent('move');
+    emitMapEvent('moveend');
+
+    expect(mapState.flyTo).not.toHaveBeenCalled();
+    expect(mapState.jumpTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [-3.7, 40.4], zoom: 14 }),
+    );
+    expect(useWorkbenchStore.getState().cameraPose).toEqual({
+      lon: -3.7,
+      lat: 40.4,
+      zoom: 14,
+      pitch: 20,
+      bearing: 5,
+    });
+    view.unmount();
+    useWorkbenchStore.setState({ activeMode: 'globe' });
   });
 
   it('registers icons before creating dynamic symbol layers and inserts them below selected-halo-ring (R2)', async () => {

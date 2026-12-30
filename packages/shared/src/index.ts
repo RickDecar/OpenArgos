@@ -5,3 +5,7 @@ export * from './protocol/ws.js';
 export * from './utils/filters.js';
 export * from './schemas/wayback.js';
 export * from './schemas/permalink.js';
+export * from './version.js';
+export * from './utils/geodesy.js';
+export * from './utils/coordinates.js';
+export * from './schemas/geocode.js';

@@ -157,7 +157,19 @@ function SwipeMaps({
       });
     }
 
+    // Search results and waypoints move both panes (the sync handlers mirror one map).
+    const unsubFlyTo = useWorkbenchStore.subscribe((state, prev) => {
+      const req = state.flyToRequest;
+      if (req && req !== prev.flyToRequest) {
+        maps[0]?.jumpTo({
+          center: [req.lon, req.lat],
+          ...(req.zoom !== undefined ? { zoom: req.zoom } : {}),
+        });
+      }
+    });
+
     return () => {
+      unsubFlyTo();
       for (const handle of readinessRef.current) handle.dispose();
       readinessRef.current = [];
       for (const map of maps) map.remove();

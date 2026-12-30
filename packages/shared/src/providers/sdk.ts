@@ -107,6 +107,17 @@ export function validateEntityCollection<
 }
 
 /**
+ * Thrown by a `PollingProviderConfig.fetchLive` callback when previously cached data
+ * has aged past its validity window and must be cleared instead of served as degraded.
+ */
+export class StaleDataExpiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleDataExpiredError';
+  }
+}
+
+/**
  * Declarative configuration accepted by `createPollingProvider`.
  * Both `fetchLive` and `fetchDemo` fetch the full feed snapshot (not query-specific slices);
  * the SDK caches that snapshot with in-flight deduplication and failure backoff, then applies
@@ -256,6 +267,9 @@ export function createPollingProvider<
       return cachedFeatures;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof StaleDataExpiredError) {
+        cachedFeatures = [];
+      }
       ctx.logger.warn('Provider live fetch failed', {
         providerId: config.id,
         error: message,

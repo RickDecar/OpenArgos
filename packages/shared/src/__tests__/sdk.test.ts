@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  StaleDataExpiredError,
   createPointEntityFeature,
   createPollingProvider,
   validateEntityCollection,
@@ -181,6 +182,17 @@ describe('OpenArgos Community Provider SDK', () => {
     const degraded = await provider.fetchSnapshot({}, liveCtx);
     expect(degraded.features).toHaveLength(2);
     expect((await provider.healthCheck()).status).toBe('degraded');
+
+    // Throwing StaleDataExpiredError clears cached features and transitions to offline (r1)
+    clock += 70_000;
+    liveFetcher.mockRejectedValueOnce(
+      new StaleDataExpiredError('Cached telemetry expired'),
+    );
+    const expired = await provider.fetchSnapshot({}, liveCtx);
+    expect(expired.features).toEqual([]);
+    const expiredHealth = await provider.healthCheck();
+    expect(expiredHealth.status).toBe('offline');
+    expect(expiredHealth.entityCount).toBe(0);
 
     // Demo mode never calls liveFetcher
     const demoCtx: ProviderContext = { demoMode: true, logger: silentLogger };

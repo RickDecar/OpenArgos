@@ -1,5 +1,6 @@
 import { Ruler } from 'lucide-react';
 import {
+  MAX_MEASURE_PERMALINK_POINTS,
   distanceMeters,
   initialBearingDeg,
   METERS_PER_NAUTICAL_MILE,
@@ -24,6 +25,7 @@ export function MeasureTool() {
     };
   });
   const total = segments.reduce((sum, s) => sum + s.meters, 0);
+  const atLimit = points.length >= MAX_MEASURE_PERMALINK_POINTS;
 
   const toggle = () => {
     if (!active) {
@@ -63,6 +65,11 @@ export function MeasureTool() {
             {(total / METERS_PER_NAUTICAL_MILE).toFixed(2)} nm
             {points.length < 2 && ' · click the map to add points'}
           </p>
+          {atLimit && (
+            <p role="status" className="mt-1 text-[10px] text-amber-300">
+              Max {MAX_MEASURE_PERMALINK_POINTS} points reached · undo or clear
+            </p>
+          )}
           {segments.length > 0 && (
             <ol className="mt-2 max-h-32 overflow-y-auto">
               {segments.map((s, i) => (

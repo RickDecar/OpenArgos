@@ -2,6 +2,14 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.4.0] - 2026-12-30
+
+### Changed
+
+- **Satellite 48h expiration cleanup:** Added `StaleDataExpiredError` in `@openargos/shared` so `createPollingProvider` clears cached snapshots and transitions to `offline` (0 entities across REST and WebSocket subscribers) when CelesTrak GP elements exceed 48 hours without a successful refresh, preventing frozen satellite positions.
+- **Geodesic ruler point limit feedback:** `MeasureTool` now shows an accessible status notice (`Max 24 points reached · undo or clear`) when the permalink-aligned 24-point limit is reached.
+- **CI/CD modernization & GHCR release workflow:** Upgraded GitHub Actions in `.github/workflows/ci.yml` to Node 24-native major releases with least-privilege permissions, and added `.github/workflows/release.yml` to publish `openargos-api` and `openargos-web` images to GitHub Container Registry (`ghcr.io`) on `v*` tags.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

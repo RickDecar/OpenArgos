@@ -11,6 +11,7 @@ import {
 } from 'satellite.js';
 import {
   APP_USER_AGENT,
+  StaleDataExpiredError,
   createPointEntityFeature,
   createPollingProvider,
   initialBearingDeg,
@@ -218,31 +219,49 @@ export function createCelestrakSatellitesProvider(
   const now = options.now ?? (() => Date.now());
   const cachePath = options.cachePath?.trim() || undefined;
 
-  let elements: OmmRecord[] = [];
-  let elementsFetchedAt: number | null = null;
+  let elementEntries = new Map<number, { record: OmmRecord; fetchedAt: number }>();
   let staleAfterFailure = false;
+  let lastFailedGroups = 0;
+  let elementsExpired = false;
   let nextDownloadAt = 0;
   let diskCacheChecked = false;
   /** Element sets behind the current snapshot, keyed by entity id. */
   let propagated = new Map<string, OmmRecord>();
 
+  function oldestEntryFetchedAt(): number | null {
+    let oldest: number | null = null;
+    for (const entry of elementEntries.values()) {
+      if (oldest === null || entry.fetchedAt < oldest) oldest = entry.fetchedAt;
+    }
+    return oldest;
+  }
+
   function formatElementAge(ageMs: number): string {
+    if (ageMs < 60 * 60 * 1000) {
+      const minutes = Math.max(1, Math.round(ageMs / 60_000));
+      return `${minutes}m old`;
+    }
     const hours = Math.max(1, Math.round(ageMs / (60 * 60 * 1000)));
     return `${hours}h old`;
   }
 
   function adjustHealth(base: ProviderHealth): ProviderHealth {
+    const oldest = oldestEntryFetchedAt();
     if (
       base.status === 'ok' &&
       staleAfterFailure &&
-      elementsFetchedAt !== null &&
-      elements.length > 0
+      oldest !== null &&
+      elementEntries.size > 0
     ) {
-      const ageLabel = formatElementAge(Math.max(0, now() - elementsFetchedAt));
+      const ageMs = Math.max(0, now() - oldest);
+      const message =
+        lastFailedGroups < GROUPS.length
+          ? `Partial CelesTrak refresh (${lastFailedGroups}/${GROUPS.length} groups failed; oldest data ${formatElementAge(ageMs)})`
+          : `CelesTrak refresh failed; serving cached GP elements (${formatElementAge(ageMs)})`;
       return {
         ...base,
         status: 'degraded',
-        message: `CelesTrak refresh failed; serving cached GP elements (${ageLabel})`,
+        message,
       };
     }
     return base;
@@ -268,8 +287,12 @@ export function createCelestrakSatellitesProvider(
         });
         return;
       }
-      elements = parsed.data.records;
-      elementsFetchedAt = parsed.data.fetchedAt;
+      elementEntries = new Map(
+        parsed.data.records.map((record) => [
+          record.NORAD_CAT_ID,
+          { record, fetchedAt: parsed.data.fetchedAt },
+        ]),
+      );
       if (ageMs < ELEMENTS_TTL_MS) {
         nextDownloadAt = parsed.data.fetchedAt + ELEMENTS_TTL_MS;
       }
@@ -320,18 +343,28 @@ export function createCelestrakSatellitesProvider(
   async function refreshElements(ctx: ProviderContext): Promise<void> {
     loadDiskCache(ctx);
     const beforeMs = now();
-    if (elementsFetchedAt !== null && beforeMs - elementsFetchedAt > MAX_ELEMENT_AGE_MS) {
-      elements = [];
-      elementsFetchedAt = null;
+    let prunedExpired = false;
+    for (const [id, entry] of elementEntries) {
+      if (beforeMs - entry.fetchedAt > MAX_ELEMENT_AGE_MS) {
+        elementEntries.delete(id);
+        prunedExpired = true;
+      }
+    }
+    if (prunedExpired && elementEntries.size === 0) {
       staleAfterFailure = false;
+      lastFailedGroups = 0;
+      elementsExpired = true;
+      propagated = new Map();
     }
     if (beforeMs < nextDownloadAt) return;
-    const byId = new Map<number, OmmRecord>();
+
+    const currentMs = now();
+    const nextEntries = new Map<number, { record: OmmRecord; fetchedAt: number }>();
     let failures = 0;
     for (const [group, limit] of GROUPS) {
       try {
         for (const record of (await downloadGroup(group, ctx)).slice(0, limit)) {
-          byId.set(record.NORAD_CAT_ID, record);
+          nextEntries.set(record.NORAD_CAT_ID, { record, fetchedAt: currentMs });
         }
       } catch (err) {
         failures += 1;
@@ -341,29 +374,35 @@ export function createCelestrakSatellitesProvider(
         });
       }
     }
-    const currentMs = now();
-    const hadFreshElements =
-      elements.length > 0 &&
-      elementsFetchedAt !== null &&
-      currentMs - elementsFetchedAt <= MAX_ELEMENT_AGE_MS;
 
-    // A partial or failed refresh keeps recent previous elements (<48 h), marked degraded.
-    if (failures > 0 && hadFreshElements) {
-      for (const record of elements) {
-        if (!byId.has(record.NORAD_CAT_ID)) byId.set(record.NORAD_CAT_ID, record);
+    // A partial or failed refresh keeps individual previous records still within 48 h.
+    if (failures > 0) {
+      for (const [id, entry] of elementEntries) {
+        if (!nextEntries.has(id) && currentMs - entry.fetchedAt <= MAX_ELEMENT_AGE_MS) {
+          nextEntries.set(id, entry);
+        }
       }
     }
-    elements = [...byId.values()];
+
+    elementEntries = nextEntries;
+    lastFailedGroups = failures;
     nextDownloadAt =
       currentMs + (failures > 0 ? RETRY_AFTER_FAILURE_MS : ELEMENTS_TTL_MS);
 
-    if (failures === 0 && elements.length > 0) {
-      elementsFetchedAt = currentMs;
+    if (failures === 0 && elementEntries.size > 0) {
       staleAfterFailure = false;
-      saveDiskCache(elements, currentMs, ctx);
-    } else if (failures > 0 && elements.length > 0) {
+      elementsExpired = false;
+      saveDiskCache(
+        [...elementEntries.values()].map((e) => e.record),
+        currentMs,
+        ctx,
+      );
+    } else if (failures > 0 && elementEntries.size > 0) {
       staleAfterFailure = true;
-      if (elementsFetchedAt === null) elementsFetchedAt = currentMs;
+      elementsExpired = false;
+    } else if (elementEntries.size === 0 && prunedExpired) {
+      elementsExpired = true;
+      propagated = new Map();
     }
   }
 
@@ -434,8 +473,18 @@ export function createCelestrakSatellitesProvider(
 
     async fetchLive(ctx) {
       await refreshElements(ctx);
-      const features = propagateAll(elements, false);
-      if (features.length === 0) throw new Error('No CelesTrak elements available');
+      const features = propagateAll(
+        [...elementEntries.values()].map((e) => e.record),
+        false,
+      );
+      if (features.length === 0) {
+        if (elementsExpired) {
+          throw new StaleDataExpiredError(
+            'CelesTrak GP elements expired (>48h old) and refresh failed',
+          );
+        }
+        throw new Error('No CelesTrak elements available');
+      }
       return features;
     },
   });

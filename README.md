@@ -1,4 +1,4 @@
-# OpenArgos `v1.3.0`
+# OpenArgos `v1.4.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,7 +8,7 @@
 
 ---
 
-## Key Capabilities (v1.3.0)
+## Key Capabilities (v1.4.0)
 
 - **NASA Natural Events Layer (EONET v3):** Zero-key public global feed of active wildfires, volcanoes, severe storms, sea ice, and floods built on the Community Provider SDK (Point and Polygon centroid normalization, category/search filters, and honest `[DEMO]` offline fixtures).
 - **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours, with optional disk cache `CELESTRAK_CACHE_PATH`), with orbit filters and the ground track of the selected satellite fetched on demand. `DEMO_MODE` uses fictitious, clearly labelled objects.
@@ -55,6 +55,22 @@ pnpm docker:up      # Auto-start Docker Desktop (Win/macOS) if stopped and run d
 docker compose up --build
 ```
 
+### Published Container Images (GHCR)
+
+Tagging a release (`vX.Y.Z`) automatically triggers `.github/workflows/release.yml` to verify the codebase and publish images to GitHub Container Registry:
+
+- `ghcr.io/rickdecar/openargos-api:vX.Y.Z` (and `:latest` for stable releases)
+- `ghcr.io/rickdecar/openargos-web:vX.Y.Z` (and `:latest` for stable releases)
+
+Quick local run from published images (`DEMO_MODE=true` by default):
+
+```bash
+docker run -d --name openargos-api -p 4000:4000 ghcr.io/rickdecar/openargos-api:latest
+docker run -d --name openargos-web -p 5173:8080 ghcr.io/rickdecar/openargos-web:latest
+```
+
+> **Build-time API URLs:** `apps/web/Dockerfile` bakes `VITE_API_URL` (`http://localhost:4000`) and `VITE_WS_URL` (`ws://localhost:4000/ws`) into the static Vite bundle at build time. The prebuilt GHCR web image targets `localhost:4000`; to deploy behind another hostname or domain, rebuild `apps/web/Dockerfile` with `--build-arg VITE_API_URL=https://api.example.com --build-arg VITE_WS_URL=wss://api.example.com/ws` (and update `CORS_ORIGIN` on the API container).
+
 ---
 
 ## Architecture
@@ -84,6 +100,10 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 5 (v1.1.0):** Satellite layer (CelesTrak GP + SGP4), place/coordinate search, geodesic ruler, and layer filters in URL permalinks.
 - **Milestone 6 (v1.2.0):** Smaller satellite updates: tracks are served per selected entity.
 - **Milestone 7 (v1.3.0):** NASA EONET natural events layer (`nasa-eonet-events`), geodesic ruler persistence in URL permalinks and GeoJSON export, WebSocket `permessage-deflate` compression, optional CelesTrak GP disk cache (`CELESTRAK_CACHE_PATH`), and cross-platform `pnpm docker:up` auto-start helper.
+- **Milestone 8 (v1.4.0):** Satellite 48h expiration snapshot cleanup (`StaleDataExpiredError`), geodesic ruler 24-point limit indicator, Node 24-native GitHub Actions CI, and tag-triggered GHCR container publishing (`release.yml`).
+- **Milestone 9 (Planned — v1.5.0):** Analyst annotations & Areas of Interest (AOI), client-side geofencing/alerts, Wayback _Fade_/_Blink_ modes, and submarine cables / space weather open layer.
+- **Milestone 10 (Planned — v1.6.0):** Optional open 3D DEM terrain, dynamic clustering for dense live feeds, keyboard shortcuts, and ES/EN i18n.
+- **Milestone 11 (Planned — v2.0.0):** Automated Playwright end-to-end test suite (`pnpm test:e2e`) integrated into GitHub Actions CI.
 
 ---
 

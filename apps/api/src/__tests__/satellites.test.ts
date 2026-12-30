@@ -142,14 +142,57 @@ describe('CelesTrak satellites provider', () => {
     expect(fetchFn).toHaveBeenCalledTimes(4);
   });
 
-  it('keeps the previous elements when a later download fails', async () => {
+  it('keeps the previous elements when a later download fails, then clears the layer past 48h (r1)', async () => {
     let time = NOW;
     const fetchFn = vi.fn(ok);
     const provider = createCelestrakSatellitesProvider({ fetchFn, now: () => time });
-    await provider.fetchSnapshot({}, live);
+
+    expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(1);
+    expect((await provider.healthCheck()).status).toBe('ok');
+
+    // Within 48h outage -> still propagates cached elements with degraded status
     fetchFn.mockImplementation(() => Promise.reject(new Error('down')));
     time += 3 * 60 * 60 * 1000;
     expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(1);
+    expect((await provider.healthCheck()).status).toBe('degraded');
+
+    // Past 48h outage -> clears cached snapshot & detail (no frozen satellites) and reports offline
+    time += 46 * 60 * 60 * 1000;
+    expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(0);
+    expect((await provider.healthCheck()).status).toBe('offline');
+    expect(await provider.fetchEntityDetail!('sat-25544', live)).toBeNull();
+
+    // Once CelesTrak recovers -> resumes normal live operation
+    fetchFn.mockImplementation(ok);
+    time += 60 * 60 * 1000;
+    expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(1);
+    expect((await provider.healthCheck()).status).toBe('ok');
+  });
+
+  it('tracks freshness per record so one permanently broken group never drops freshly downloaded groups (m1)', async () => {
+    let time = NOW;
+    const partialFetch = vi.fn((input: Parameters<typeof fetch>[0]) => {
+      const url = String(input);
+      if (url.includes('GROUP=geo')) {
+        return Promise.resolve(new Response('', { status: 404 }));
+      }
+      return ok();
+    });
+    const provider = createCelestrakSatellitesProvider({
+      fetchFn: partialFetch,
+      now: () => time,
+    });
+
+    // Simulate 100 hours of operation with GROUP=geo permanently 404
+    for (let step = 0; step < 5; step += 1) {
+      time = NOW + step * 25 * 60 * 60 * 1000;
+      const snap = await provider.fetchSnapshot({}, live);
+      expect(snap.features).toHaveLength(1);
+      const health = await provider.healthCheck();
+      expect(health.status).toBe('degraded');
+      expect(health.message).toContain('1/4 groups failed');
+      expect(health.message).not.toContain('48h old');
+    }
   });
 
   it('persists and reuses GP elements from optional disk cache within TTL, ignores corrupt cache, and skips disk in DEMO_MODE', async () => {

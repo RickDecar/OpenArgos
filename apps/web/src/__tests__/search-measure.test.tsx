@@ -106,6 +106,23 @@ describe('ruler', () => {
     });
   });
 
+  it('shows a clear status notice when the 24-point limit is reached and clears it on undo (r2)', async () => {
+    render(<MeasureTool />);
+    fireEvent.click(screen.getByRole('button', { name: 'Measure distance' }));
+
+    const { addPoint } = useMeasureStore.getState();
+    for (let i = 0; i < 26; i += 1) {
+      addPoint({ lat: i, lon: i });
+    }
+
+    expect(useMeasureStore.getState().points).toHaveLength(24);
+    expect(await screen.findByRole('status')).toHaveTextContent('Max 24 points reached');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(useMeasureStore.getState().points).toHaveLength(23);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('draws a great-circle line that does not wrap around the map', () => {
     const fc = buildMeasureOverlay([
       { lat: 0, lon: 179 },

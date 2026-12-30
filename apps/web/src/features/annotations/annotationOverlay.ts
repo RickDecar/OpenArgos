@@ -152,6 +152,7 @@ export function attachAnnotationOverlay(map: maplibregl.Map): {
     },
     dispose: () => {
       map.off('click', onClick);
+      map.getCanvas().style.cursor = '';
       unsubAnnotations();
       unsubWorkbench();
     },

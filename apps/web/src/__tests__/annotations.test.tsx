@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { GeoEntityFeature, LayerDescriptor } from '@openargos/shared';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import {
@@ -148,6 +148,74 @@ describe('AnnotationsTool', () => {
     useMeasureStore.getState().setActive(true);
     view.rerender(<AnnotationsTool />);
     expect(useAnnotationStore.getState().panelOpen).toBe(false);
+  });
+});
+
+describe('v1.5.1 fixes', () => {
+  const openTool = () => {
+    const view = render(<AnnotationsTool />);
+    fireEvent.click(screen.getByRole('button', { name: 'Annotations and areas' }));
+    return view;
+  };
+
+  it('drops an unfinished drawing when the globe tool unmounts', () => {
+    const view = openTool();
+    fireEvent.click(screen.getByRole('button', { name: 'Draw area' }));
+    view.unmount();
+    expect(useAnnotationStore.getState().draft).toBeNull();
+  });
+
+  it.each([
+    ['repeated', [0, 0], [0, 0], [0, 0]],
+    ['in line', [0.1, 0.1], [0.2, 0.2], [0.7, 0.7]],
+  ] as [string, ...[number, number][]][])(
+    'refuses corners that are %s',
+    (_, ...corners: [number, number][]) => {
+      openTool();
+      fireEvent.click(screen.getByRole('button', { name: 'Draw area' }));
+      act(() => {
+        for (const [lon, lat] of corners) {
+          useAnnotationStore.getState().addDraftPoint({ lon, lat });
+        }
+      });
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(screen.getByRole('alert').textContent).toContain('no area');
+      act(() => useAnnotationStore.getState().saveDraft('x'));
+      expect(useAnnotationStore.getState().annotations).toEqual([]);
+    },
+  );
+
+  it('omits a previously stored empty area from GeoJSON', async () => {
+    const point = { lon: 1, lat: 1 };
+    useAnnotationStore.setState({
+      annotations: [
+        {
+          id: 'old',
+          createdAt: '2026-12-30T00:00:00.000Z',
+          kind: 'area',
+          name: 'Empty',
+          ring: [point, point, point],
+        },
+      ],
+    });
+    const data = await buildExportGeoJson();
+    expect(data.features).toEqual([]);
+  });
+
+  it('explains the annotation limit and disables adding', () => {
+    useAnnotationStore.setState({
+      annotations: Array.from({ length: 100 }, (_, i) => ({
+        id: `n${i}`,
+        createdAt: '2026-12-30T00:00:00.000Z',
+        kind: 'note' as const,
+        point: { lon: 0, lat: 0 },
+        text: `n${i}`,
+      })),
+    });
+    openTool();
+    expect(screen.getByRole('button', { name: 'Add note' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Draw area' })).toBeDisabled();
+    expect(screen.getByRole('alert').textContent).toContain('Limit of 100');
   });
 });
 

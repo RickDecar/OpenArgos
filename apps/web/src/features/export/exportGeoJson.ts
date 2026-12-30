@@ -215,6 +215,8 @@ export async function buildExportGeoJson(
         geometry = { type: 'Point', coordinates: [lon, lat] };
       } else {
         const polygons = areaToPolygons(annotation.ring);
+        // Areas saved before v1.5.1 may enclose nothing.
+        if (polygons.length === 0) continue;
         geometry =
           polygons.length === 1
             ? { type: 'Polygon', coordinates: polygons }

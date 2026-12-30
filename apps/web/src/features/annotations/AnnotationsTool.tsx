@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { MapPin, Trash2 } from 'lucide-react';
 import {
+  MAX_ANNOTATIONS,
   MAX_AREA_NAME,
   MAX_NOTE_TEXT,
   areaCenter,
+  areaToPolygons,
   type Annotation,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
@@ -63,6 +65,9 @@ export function AnnotationsTool() {
     if (measuring && useAnnotationStore.getState().panelOpen) setPanelOpen(false);
   }, [measuring, setPanelOpen]);
 
+  // Leaving the globe unmounts this tool: an unfinished drawing must not linger.
+  useEffect(() => () => cancelDraft(), [cancelDraft]);
+
   const toggle = () => {
     if (!panelOpen) {
       useMeasureStore.getState().setActive(false);
@@ -78,8 +83,12 @@ export function AnnotationsTool() {
     startDraft(kind);
   };
 
-  const canSave =
+  const hasEnoughPoints =
     draft !== null && draft.points.length >= (draft.kind === 'note' ? 1 : 3);
+  const enclosesNothing =
+    hasEnoughPoints && draft.kind === 'area' && areaToPolygons(draft.points).length === 0;
+  const canSave = hasEnoughPoints && !enclosesNothing;
+  const isFull = annotations.length >= MAX_ANNOTATIONS;
 
   return (
     <>
@@ -110,10 +119,20 @@ export function AnnotationsTool() {
         >
           {!draft ? (
             <div className="flex gap-1.5">
-              <button type="button" className={BUTTON} onClick={() => begin('note')}>
+              <button
+                type="button"
+                className={BUTTON}
+                disabled={isFull}
+                onClick={() => begin('note')}
+              >
                 Add note
               </button>
-              <button type="button" className={BUTTON} onClick={() => begin('area')}>
+              <button
+                type="button"
+                className={BUTTON}
+                disabled={isFull}
+                onClick={() => begin('area')}
+              >
                 Draw area
               </button>
             </div>
@@ -147,6 +166,16 @@ export function AnnotationsTool() {
                 </button>
               </div>
             </form>
+          )}
+          {enclosesNothing && (
+            <p role="alert" className="text-amber-300">
+              These corners enclose no area. Add one away from the line.
+            </p>
+          )}
+          {isFull && (
+            <p role="alert" className="text-amber-300">
+              Limit of {MAX_ANNOTATIONS} annotations reached. Delete one to add more.
+            </p>
           )}
           {storageError && (
             <p role="alert" className="text-amber-300">

@@ -1,4 +1,4 @@
-# OpenArgos `v1.5.0`
+# OpenArgos `v1.5.1`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 

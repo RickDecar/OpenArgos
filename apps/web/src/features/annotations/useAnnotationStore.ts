@@ -5,6 +5,7 @@ import {
   MAX_AREA_POINTS,
   MAX_NOTE_TEXT,
   annotationSchema,
+  areaToPolygons,
   type Annotation,
   type LonLat,
 } from '@openargos/shared';
@@ -112,6 +113,9 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
           };
     const parsed = annotationSchema.safeParse(candidate);
     if (!parsed.success) return;
+    if (parsed.data.kind === 'area' && areaToPolygons(parsed.data.ring).length === 0) {
+      return;
+    }
     const next = [...annotations, parsed.data];
     set({ annotations: next, draft: null, storageError: !persist(next) });
   },

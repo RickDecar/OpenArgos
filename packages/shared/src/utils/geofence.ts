@@ -72,9 +72,12 @@ function signedArea(ring: Array<[number, number]>): number {
   }, 0);
 }
 
+/** Rings below this shoelace sum (in square degrees) are lines or points, not areas. */
+const MIN_RING_AREA = 1e-9;
+
 /**
  * RFC 7946 polygons for a ring: counter-clockwise, closed, and cut at the
- * antimeridian, so one ring may yield two polygons.
+ * antimeridian, so one ring may yield two polygons. A ring enclosing no area yields none.
  */
 export function areaToPolygons(ring: readonly LonLat[]): Array<Array<[number, number]>> {
   const vertices = unwrapRing(ring);
@@ -94,7 +97,9 @@ export function areaToPolygons(ring: readonly LonLat[]): Array<Array<[number, nu
     ];
   }
   return parts
-    .filter((part) => part.ring.length >= 3 && signedArea(part.ring) !== 0)
+    .filter(
+      (part) => part.ring.length >= 3 && Math.abs(signedArea(part.ring)) > MIN_RING_AREA,
+    )
     .map((part) => {
       const ordered = signedArea(part.ring) < 0 ? [...part.ring].reverse() : part.ring;
       const shifted = ordered.map(([x, y]) => [x + part.shift, y] as [number, number]);

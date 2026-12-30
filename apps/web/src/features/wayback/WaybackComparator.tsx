@@ -195,7 +195,8 @@ function SwipeMaps({
           zoom: cameraPose.zoom,
           maxPitch: 0,
           dragRotate: false,
-          attributionControl: i === 1 ? { compact: true } : false,
+          // Credited outside the panes, which fade, blink and clip.
+          attributionControl: false,
           canvasContextAttributes: { preserveDrawingBuffer: true },
         }),
     );
@@ -299,6 +300,12 @@ function SwipeMaps({
         />
       </div>
       {mode === 'swipe' && <SwipeHandle value={swipe} onChange={onSwipe} />}
+      <p
+        data-testid="wayback-attribution"
+        className="pointer-events-none absolute bottom-1 right-1 max-w-[34%] rounded bg-slate-950/80 px-1.5 py-0.5 text-right font-mono text-[10px] leading-tight text-slate-300"
+      >
+        {ATTRIBUTION}
+      </p>
     </>
   );
 }

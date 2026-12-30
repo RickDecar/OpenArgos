@@ -2,6 +2,15 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.5.1] - 2026-12-30
+
+### Fixed
+
+- The Esri imagery attribution stays visible in every Wayback comparison mode, including fade, blink and a fully swiped divider.
+- Areas enclosing no surface can no longer be saved, and previously stored ones are left out of GeoJSON exports.
+- An unfinished drawing and its crosshair cursor are dropped when leaving the globe.
+- The panel explains the 100 annotation limit instead of ignoring new saves.
+
 ## [1.5.0] - 2026-12-30
 
 ### Added

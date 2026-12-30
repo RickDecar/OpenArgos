@@ -10,6 +10,7 @@ import { useT } from '../../i18n/useLocaleStore';
 import { formatDistance } from './formatDistance';
 import { useMeasureStore } from './useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
 
 const NARROW_VIEWPORT_PX = 768;
 
@@ -35,6 +36,7 @@ export function MeasureTool() {
       const workbench = useWorkbenchStore.getState();
       workbench.selectEntity(null);
       useAnnotationStore.getState().setPanelOpen(false);
+      useTimelineStore.getState().setOpen(false);
       if (window.innerWidth < NARROW_VIEWPORT_PX) workbench.setLayerPanelOpen(false);
     }
     setActive(!active);

@@ -11,3 +11,4 @@ export * from './utils/coordinates.js';
 export * from './schemas/geocode.js';
 export * from './schemas/annotation.js';
 export * from './utils/geofence.js';
+export * from './utils/timeline.js';

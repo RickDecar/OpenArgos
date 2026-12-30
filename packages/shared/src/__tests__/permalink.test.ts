@@ -150,4 +150,36 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
     );
     expect(capped.measurePoints).toHaveLength(24);
   });
+
+  it('round-trips timeline window (tw) and playback timestamp (tp) while keeping old links valid', () => {
+    const query = serializePermalink({
+      mode: 'globe',
+      lon: 2.5,
+      lat: 43.2,
+      zoom: 5,
+      pitch: 24,
+      bearing: 0,
+      projection: 'globe',
+      buildings: true,
+      disabledLayers: [],
+      timelineWindow: '6h',
+      timelineAtIso: '2026-12-30T14:20:00.000Z',
+    });
+    expect(query).toContain('tw=6h');
+    expect(query).toContain('tp=2026-12-30T14%3A20%3A00.000Z');
+    const parsed = parsePermalink(query);
+    expect(parsed.timelineWindow).toBe('6h');
+    expect(parsed.timelineAtIso).toBe('2026-12-30T14:20:00.000Z');
+
+    // Invalid timeline params are safely ignored without breaking valid params
+    const corrupt = parsePermalink('?mode=globe&lat=40&tw=99h&tp=not-a-date');
+    expect(corrupt.lat).toBe(40);
+    expect(corrupt.timelineWindow).toBeUndefined();
+    expect(corrupt.timelineAtIso).toBeUndefined();
+
+    // Legacy URLs without tw/tp parse identically
+    const legacy = parsePermalink('?mode=globe&lat=40.4&lon=-3.7&z=6');
+    expect(legacy.timelineWindow).toBeUndefined();
+    expect(legacy.timelineAtIso).toBeUndefined();
+  });
 });

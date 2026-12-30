@@ -2,6 +2,14 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [2.1.0] - 2026-12-30
+
+### Added
+
+- **Timeline & Playback (`TimelineBar`, `T` shortcut):** Temporal window presets (`1h / 6h / 24h`), UTC playback scrubber, step/play/speed controls, single-click return to `LIVE`, and honest real-data coverage readout (tracks & events) with explicit `DEMO` and `PLAYBACK` markings.
+- **Memory-bounded client history & safe interpolation (`@openargos/shared`):** Packed `Float64Array` + `Uint8Array` `ClientHistoryBuffer` (max 10,000 entities × 64 samples, ~21.1 MB typed-array ceiling, 24h retention with age-weighted thinning and O(1) bounds), chronological insertion for on-demand SGP4 tracks, archived entity reconstruction for vanished live targets, shortest-arc antimeridian interpolation, strict 15-minute observation-gap break (decoupled from thinning), window-trimmed trails, and zero extrapolation.
+- **Full subsystem coherence:** Filters, clusters, `LayerPanel` counters, `EntityInspector` (with interpolated position and satellite GP element epoch age), URL permalinks (`tw`, `tp`), GeoJSON exports (`metadata.timeline`), and PNG snapshots reflect the active playback UTC instant while geofencing stays strictly live (zero alerts from past positions).
+
 ## [2.0.0] - 2026-12-30
 
 ### Added

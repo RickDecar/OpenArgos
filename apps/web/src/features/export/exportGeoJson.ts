@@ -2,18 +2,20 @@ import type { Feature, FeatureCollection } from 'geojson';
 import {
   APP_VERSION,
   METERS_PER_NAUTICAL_MILE,
-  applyLayerFilters,
   areaToPolygons,
   distanceMeters,
   greatCirclePoints,
   initialBearingDeg,
   splitAntimeridianLine,
   type ProviderAttribution,
+  type TimelineWindow,
 } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
+import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 
 export interface ExportedGeoJsonMetadata {
   generator: string;
@@ -21,6 +23,11 @@ export interface ExportedGeoJsonMetadata {
   mode: string;
   demoMode: boolean;
   dataMode: 'demo' | 'mixed' | 'live';
+  timeline?: {
+    mode: 'live' | 'playback';
+    window: TimelineWindow;
+    at: string;
+  };
   camera: {
     lon: number;
     lat: number;
@@ -53,6 +60,7 @@ export async function buildExportGeoJson(
   now = new Date(),
 ): Promise<OpenArgosGeoJsonExport> {
   const state = useWorkbenchStore.getState();
+  const timeline = useTimelineStore.getState();
   const exportedAt = now.toISOString();
   const features: Feature[] = [];
   const sources: ExportedGeoJsonMetadata['sources'] = [];
@@ -62,10 +70,12 @@ export async function buildExportGeoJson(
     const simulated = layer.health.status === 'demo';
     const collection = state.layerData[layer.id];
     const filtered = collection
-      ? applyLayerFilters(
+      ? resolveVisibleLayerFeatures(
+          layer,
           collection.features,
-          layer.filters,
           state.layerFilters[layer.id],
+          timeline,
+          now.getTime(),
         )
       : [];
 
@@ -257,6 +267,21 @@ export async function buildExportGeoJson(
         ? 'demo'
         : 'live';
 
+  const timelineMeta =
+    timeline.mode === 'playback' && timeline.cursorMs !== null
+      ? {
+          mode: 'playback' as const,
+          window: timeline.window,
+          at: new Date(timeline.cursorMs).toISOString(),
+        }
+      : timeline.open
+        ? {
+            mode: 'live' as const,
+            window: timeline.window,
+            at: exportedAt,
+          }
+        : undefined;
+
   return {
     type: 'FeatureCollection',
     metadata: {
@@ -265,6 +290,7 @@ export async function buildExportGeoJson(
       mode: state.activeMode,
       demoMode: dataMode !== 'live',
       dataMode,
+      ...(timelineMeta ? { timeline: timelineMeta } : {}),
       camera: {
         ...state.cameraPose,
         projection: state.projection,
@@ -302,6 +328,6 @@ export async function downloadGeoJson(): Promise<{
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
   return { filename, featureCount: payload.metadata.featureCount };
 }

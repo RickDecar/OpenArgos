@@ -10,6 +10,7 @@ const ROWS: Array<{ keys: string; labelKey: MessageKey }> = [
   { keys: '/', labelKey: 'shortcuts.search' },
   { keys: 'M', labelKey: 'shortcuts.measure' },
   { keys: 'A', labelKey: 'shortcuts.annotations' },
+  { keys: 'T', labelKey: 'shortcuts.timeline' },
   { keys: '1 / 2 / 3', labelKey: 'shortcuts.modes' },
   { keys: '?', labelKey: 'shortcuts.help' },
   { keys: 'Esc', labelKey: 'shortcuts.escape' },

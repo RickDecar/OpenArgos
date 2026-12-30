@@ -1,6 +1,7 @@
 import { APP_VERSION } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useWaybackStore } from '../wayback/useWaybackStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
 import { formatCoordDecimal } from '../../lib/geoFormat';
 import { formatUtcFileStamp } from './exportGeoJson';
 
@@ -154,6 +155,7 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function captureViewportSnapshot(now = new Date()): Promise<SnapshotResult> {
   const state = useWorkbenchStore.getState();
   const wayback = useWaybackStore.getState();
+  const timeline = useTimelineStore.getState();
   const utc = now.toISOString().replace(/\.\d+Z$/, 'Z');
   const coords = formatCoordDecimal(state.cameraPose.lon, state.cameraPose.lat);
 
@@ -261,6 +263,15 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
       demoLayers.length > 0 || (visibleLayers.length === 0 && state.demoMode);
     const isMixed = demoLayers.length > 0 && liveLayers.length > 0;
 
+    const inPlayback =
+      state.activeMode === 'globe' &&
+      timeline.mode === 'playback' &&
+      timeline.cursorMs !== null;
+    const playbackUtc =
+      inPlayback && timeline.cursorMs !== null
+        ? new Date(timeline.cursorMs).toISOString().replace(/\.\d+Z$/, 'Z')
+        : null;
+
     if (hasDemo) {
       drawPill(
         ctx,
@@ -272,9 +283,23 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
       );
     }
 
+    if (playbackUtc) {
+      drawPill(
+        ctx,
+        `PLAYBACK · ${playbackUtc} (${timeline.window})`,
+        12,
+        hasDemo ? 42 : 12,
+        'left',
+        'demo',
+      );
+    }
+
     const modeLabel =
       state.activeMode === 'chronolocation' ? 'SUN & SHADOW' : 'LIVE 3D GLOBE';
     const dataTag = isMixed ? ' · MIXED DATA' : hasDemo ? ' · DEMO DATA' : '';
+    const timeTag = playbackUtc
+      ? `PLAYBACK ${playbackUtc} (${timeline.window}) · CAPTURED ${utc}`
+      : utc;
 
     // Include EVERY visible source without slicing/dropping any provider
     const sourceLabels = visibleLayers.map((l) =>
@@ -296,7 +321,7 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
       ctx,
       width,
       height,
-      `OPENARGOS v${APP_VERSION}${dataTag} · ${modeLabel} · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
+      `OPENARGOS v${APP_VERSION}${dataTag} · ${modeLabel} · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${timeTag}`,
       attributionLine,
     );
   }
@@ -327,7 +352,7 @@ export async function downloadSnapshot(): Promise<{
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
   return {
     filename: result.filename,
     width: result.width,

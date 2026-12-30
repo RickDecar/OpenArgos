@@ -2,13 +2,15 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import {
-  applyLayerFilters,
   unwrapLongitudes,
+  type GeoEntityFeature,
   type LayerDescriptor,
 } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
+import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
 import { attachBasemapReadiness } from './tileReadiness';
@@ -357,22 +359,26 @@ export function GlobeViewport() {
       const state = useWorkbenchStore.getState();
       const sel = state.selectedRef;
 
-      // Filter every enabled layer first so cluster counts and selection strictly reflect active filters
-      const filteredByLayer = new Map<string, ReturnType<typeof applyLayerFilters>>();
+      // Filter and temporally project every enabled layer first so clusters and selection stay coherent
+      const timeline = useTimelineStore.getState();
+      const nowMs = Date.now();
+      const filteredByLayer = new Map<string, GeoEntityFeature[]>();
       for (const layer of state.layers) {
         ensureDynamicLayer(layer, state.clusteringEnabled);
         const isEnabled = state.enabledLayers[layer.id] !== false;
         const collection = state.layerData[layer.id];
-        if (!isEnabled || !collection) {
+        if (!isEnabled || (!collection && timeline.mode !== 'playback')) {
           filteredByLayer.set(layer.id, []);
           continue;
         }
         filteredByLayer.set(
           layer.id,
-          applyLayerFilters(
-            collection.features,
-            layer.filters,
+          resolveVisibleLayerFeatures(
+            layer,
+            collection?.features ?? [],
             state.layerFilters[layer.id],
+            timeline,
+            nowMs,
           ),
         );
       }
@@ -514,27 +520,10 @@ export function GlobeViewport() {
       apply();
     };
 
-    map.on('style.load', () => {
-      styleLoadedRef.current = true;
-      const state = useWorkbenchStore.getState();
-      map.setProjection({ type: state.projection });
-      if (map.getLayer('buildings-3d')) {
-        map.setLayoutProperty(
-          'buildings-3d',
-          'visibility',
-          state.buildings3dEnabled ? 'visible' : 'none',
-        );
-      }
-      if (state.terrain3dEnabled && state.activeMode === 'globe') {
-        applyTerrain(true);
-      }
-      // Lazy-attach on style.load (without waiting for remote tiles) when chronolocation is active.
-      ensureShadowOverlay();
-      ensureMeasureOverlay();
-      ensureAnnotationOverlay();
-    });
-
-    map.on('load', async () => {
+    let iconsInitStarted = false;
+    const initIconsAndLayers = async () => {
+      if (iconsInitStarted || disposed) return;
+      iconsInitStarted = true;
       await registerTacticalIcons(map);
       if (disposed) return;
 
@@ -609,6 +598,32 @@ export function GlobeViewport() {
       shadowOverlay?.raise();
       annotationOverlay?.raise();
       measureOverlay?.raise();
+    };
+
+    map.on('style.load', () => {
+      styleLoadedRef.current = true;
+      const state = useWorkbenchStore.getState();
+      map.setProjection({ type: state.projection });
+      if (map.getLayer('buildings-3d')) {
+        map.setLayoutProperty(
+          'buildings-3d',
+          'visibility',
+          state.buildings3dEnabled ? 'visible' : 'none',
+        );
+      }
+      if (state.terrain3dEnabled && state.activeMode === 'globe') {
+        applyTerrain(true);
+      }
+      // Attach tactical icons, telemetry layers, and overlays on style.load without
+      // stalling behind remote basemap tiles (offline-first & fast globe boot).
+      void initIconsAndLayers();
+      ensureShadowOverlay();
+      ensureMeasureOverlay();
+      ensureAnnotationOverlay();
+    });
+
+    map.on('load', () => {
+      void initIconsAndLayers();
     });
 
     // Throttled camera pose emission using wrapped longitude ([-180, 180])
@@ -637,9 +652,22 @@ export function GlobeViewport() {
 
     // Subscribe directly to Zustand outside React render loop (zero full-tree re-renders)
     const unsubStore = useWorkbenchStore.subscribe((state, prev) => {
-      // The globe is hidden behind the comparator: skip updates and catch up after.
+      const inPlayback = useTimelineStore.getState().mode === 'playback';
+      const liveDataOnlyChanged =
+        state.layerData !== prev.layerData &&
+        state.activeMode === prev.activeMode &&
+        state.layers === prev.layers &&
+        state.enabledLayers === prev.enabledLayers &&
+        state.layerFilters === prev.layerFilters &&
+        state.selectedRef === prev.selectedRef &&
+        state.selectedTrail === prev.selectedTrail &&
+        state.clusteringEnabled === prev.clusteringEnabled;
+
+      // The globe is hidden behind the comparator; during paused playback, live WS ticks
+      // continue recording into historyBuffer without repainting the frozen past view.
       if (
         state.activeMode !== 'wayback' &&
+        !(inPlayback && liveDataOnlyChanged) &&
         (prev.activeMode === 'wayback' ||
           state.layers !== prev.layers ||
           state.layerData !== prev.layerData ||
@@ -693,6 +721,18 @@ export function GlobeViewport() {
 
     const unsubAnnotations = useAnnotationStore.subscribe(ensureAnnotationOverlay);
 
+    const unsubTimeline = useTimelineStore.subscribe((state, prev) => {
+      if (
+        useWorkbenchStore.getState().activeMode !== 'wayback' &&
+        (state.open !== prev.open ||
+          state.mode !== prev.mode ||
+          state.window !== prev.window ||
+          state.cursorMs !== prev.cursorMs)
+      ) {
+        syncSources();
+      }
+    });
+
     const registeredSet = registeredLayerIdsRef.current;
 
     return () => {
@@ -702,6 +742,7 @@ export function GlobeViewport() {
       measureOverlay?.dispose();
       unsubAnnotations();
       annotationOverlay?.dispose();
+      unsubTimeline();
       basemapReadiness.dispose();
       shadowOverlay?.dispose();
       for (const dispose of layerDisposers.values()) dispose();

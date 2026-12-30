@@ -25,6 +25,8 @@ import {
 import { SearchBox } from '../features/search/SearchBox';
 import { MeasureTool } from '../features/measure/MeasureTool';
 import { AnnotationsTool } from '../features/annotations/AnnotationsTool';
+import { TimelineBar } from '../features/timeline/TimelineBar';
+import { startHistoryRecorder } from '../features/timeline/historyRecorder';
 import { startGeofenceWatcher } from '../features/annotations/geofenceWatcher';
 import { useKeyboardShortcuts } from '../features/shortcuts/useKeyboardShortcuts';
 import { LazyErrorBoundary } from './LazyErrorBoundary';
@@ -196,6 +198,7 @@ export function App() {
   useKeyboardShortcuts();
 
   useEffect(() => startGeofenceWatcher(), []);
+  useEffect(() => startHistoryRecorder(), []);
 
   useEffect(() => {
     const client = new TelemetryClient();
@@ -342,6 +345,7 @@ export function App() {
 
         {activeMode === 'globe' && <MeasureTool />}
         {activeMode === 'globe' && <AnnotationsTool />}
+        {activeMode === 'globe' && <TimelineBar />}
 
         <CoordinateReadout />
       </main>

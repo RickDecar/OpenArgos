@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import {
   MAX_FILTER_TEXT,
-  applyLayerFilters,
   type LayerCategory,
   type LayerDescriptor,
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
+import { resolveVisibleLayerFeatures } from '../timeline/timelineProjector';
 import { useT } from '../../i18n/useLocaleStore';
 
 const PRESET_VIEWS = [
@@ -85,10 +86,19 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
   const toggleLayer = useWorkbenchStore((s) => s.toggleLayer);
   const setLayerFilter = useWorkbenchStore((s) => s.setLayerFilter);
   const resetLayerFilters = useWorkbenchStore((s) => s.resetLayerFilters);
+  const tlOpen = useTimelineStore((s) => s.open);
+  const tlMode = useTimelineStore((s) => s.mode);
+  const tlWindow = useTimelineStore((s) => s.window);
+  const tlCursorMs = useTimelineStore((s) => s.cursorMs);
   const t = useT();
 
   const rawFeatures = collection?.features ?? [];
-  const visibleCount = applyLayerFilters(rawFeatures, layer.filters, filters).length;
+  const visibleCount = resolveVisibleLayerFeatures(layer, rawFeatures, filters, {
+    open: tlOpen,
+    mode: tlMode,
+    window: tlWindow,
+    cursorMs: tlCursorMs,
+  }).length;
   const hasActiveFilters = Boolean(
     filters &&
     Object.values(filters).some((v) => v !== '' && v !== 'all' && v !== 0 && v !== false),
@@ -115,7 +125,8 @@ const LayerRow = memo(function LayerRow({ layer }: { layer: LayerDescriptor }) {
               <HealthBadge status={layer.health.status} message={layer.health.message} />
             </div>
             <p className="mt-0.5 font-mono text-[10px] text-slate-400">
-              {visibleCount} / {rawFeatures.length} {t('layers.tracked')}
+              {visibleCount} / {Math.max(rawFeatures.length, visibleCount)}{' '}
+              {t('layers.tracked')}
             </p>
             {layer.health.message && (
               <p

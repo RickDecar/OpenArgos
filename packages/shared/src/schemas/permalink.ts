@@ -10,6 +10,9 @@ export const permalinkProjectionSchema = z.enum(['globe', 'mercator']);
 export const waybackModeSchema = z.enum(['swipe', 'fade', 'blink']);
 export type WaybackMode = z.infer<typeof waybackModeSchema>;
 
+/** Supported timeline lookback window presets encoded in URL permalinks. */
+export const timelineWindowSchema = z.enum(['1h', '6h', '24h']);
+
 const layerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
 const filterIdSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,39}$/);
 const MAX_FILTER_ENTRIES = 24;
@@ -56,6 +59,8 @@ export const permalinkStateSchema = z.object({
   waybackMode: waybackModeSchema.optional(),
   waybackOpacity: z.number().int().min(0).max(100).optional(),
   measurePoints: z.array(wgs84PointSchema).max(MAX_MEASURE_PERMALINK_POINTS).optional(),
+  timelineWindow: timelineWindowSchema.optional(),
+  timelineAtIso: z.string().datetime().optional(),
 });
 
 export type PermalinkState = z.infer<typeof permalinkStateSchema>;
@@ -317,6 +322,15 @@ export function parsePermalink(search: string): PartialPermalinkState {
   const measurePoints = parseMeasureParam(params.get('m'));
   if (measurePoints) result.measurePoints = measurePoints;
 
+  const tw = timelineWindowSchema.safeParse(params.get('tw'));
+  if (tw.success) result.timelineWindow = tw.data;
+
+  const tpRaw = params.get('tp');
+  if (tpRaw) {
+    const tp = z.string().datetime().safeParse(tpRaw);
+    if (tp.success) result.timelineAtIso = tp.data;
+  }
+
   return result;
 }
 
@@ -380,6 +394,15 @@ export function serializePermalink(state: PermalinkState): string {
       'm',
       valid.measurePoints.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';'),
     );
+  }
+
+  if (valid.mode === 'globe') {
+    if (valid.timelineWindow && (valid.timelineWindow !== '1h' || valid.timelineAtIso)) {
+      params.set('tw', valid.timelineWindow);
+    }
+    if (valid.timelineAtIso) {
+      params.set('tp', valid.timelineAtIso);
+    }
   }
 
   return `?${params.toString()}`;

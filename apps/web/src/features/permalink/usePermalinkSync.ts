@@ -8,6 +8,7 @@ import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useWaybackStore } from '../wayback/useWaybackStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
 
 const DEFAULT_DEBOUNCE_MS = 500;
 
@@ -92,6 +93,19 @@ export function hydrateStoresFromUrl(search: string): void {
       useWorkbenchStore.setState({ layerPanelOpen: false });
     }
   }
+
+  if (parsed.timelineWindow !== undefined || parsed.timelineAtIso !== undefined) {
+    const parsedMs = parsed.timelineAtIso ? Date.parse(parsed.timelineAtIso) : Number.NaN;
+    const hasPlayback = Number.isFinite(parsedMs);
+    useTimelineStore.setState({
+      open: true,
+      ...(parsed.timelineWindow !== undefined ? { window: parsed.timelineWindow } : {}),
+      ...(hasPlayback ? { mode: 'playback', cursorMs: parsedMs, playing: false } : {}),
+    });
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      useWorkbenchStore.setState({ layerPanelOpen: false });
+    }
+  }
 }
 
 /** Snapshots the current application state into a Zod-validated `PermalinkState`. */
@@ -100,6 +114,7 @@ export function snapshotPermalinkState(): PermalinkState {
   const chrono = useChronoStore.getState();
   const wayback = useWaybackStore.getState();
   const measure = useMeasureStore.getState();
+  const timeline = useTimelineStore.getState();
 
   const disabledLayers = Object.entries(wb.enabledLayers)
     .filter(([, enabled]) => enabled === false)
@@ -127,6 +142,12 @@ export function snapshotPermalinkState(): PermalinkState {
     waybackOpacity: wayback.opacity,
     ...(measure.active && measure.points.length > 0
       ? { measurePoints: measure.points }
+      : {}),
+    ...(timeline.open || timeline.mode === 'playback'
+      ? { timelineWindow: timeline.window }
+      : {}),
+    ...(timeline.mode === 'playback' && timeline.cursorMs !== null
+      ? { timelineAtIso: new Date(timeline.cursorMs).toISOString() }
       : {}),
   };
 }
@@ -194,6 +215,16 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
         schedule();
       }
     });
+    const unsubTimeline = useTimelineStore.subscribe((state, prev) => {
+      if (
+        state.open !== prev.open ||
+        state.window !== prev.window ||
+        state.mode !== prev.mode ||
+        state.cursorMs !== prev.cursorMs
+      ) {
+        schedule();
+      }
+    });
 
     return () => {
       if (timer !== null) clearTimeout(timer);
@@ -201,6 +232,7 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
       unsubChrono();
       unsubWayback();
       unsubMeasure();
+      unsubTimeline();
     };
   }, [debounceMs]);
 }

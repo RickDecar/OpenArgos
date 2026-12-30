@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 import { useAnnotationStore } from '../annotations/useAnnotationStore';
+import { useTimelineStore } from '../timeline/useTimelineStore';
 
 const NARROW_VIEWPORT_PX = 768;
 
@@ -41,6 +42,9 @@ export function useKeyboardShortcuts(): void {
         } else if (useAnnotationStore.getState().panelOpen) {
           e.preventDefault();
           useAnnotationStore.getState().setPanelOpen(false);
+        } else if (useTimelineStore.getState().open) {
+          e.preventDefault();
+          useTimelineStore.getState().setOpen(false);
         } else if (wb.selectedRef) {
           e.preventDefault();
           wb.selectEntity(null);
@@ -97,10 +101,19 @@ export function useKeyboardShortcuts(): void {
         const annotations = useAnnotationStore.getState();
         if (!annotations.panelOpen) {
           useMeasureStore.getState().setActive(false);
+          useTimelineStore.getState().setOpen(false);
           wb.selectEntity(null);
           if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
         }
         annotations.setPanelOpen(!annotations.panelOpen);
+      } else if (lower === 't') {
+        const timeline = useTimelineStore.getState();
+        if (!timeline.open) {
+          useMeasureStore.getState().setActive(false);
+          useAnnotationStore.getState().setPanelOpen(false);
+          if (window.innerWidth < NARROW_VIEWPORT_PX) wb.setLayerPanelOpen(false);
+        }
+        timeline.setOpen(!timeline.open);
       }
     };
 

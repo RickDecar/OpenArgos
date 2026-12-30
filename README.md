@@ -136,6 +136,15 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 ---
 
+## Credits
+
+OpenArgos was directed by **RickDecar** and built through an alternating dual-agent development and peer-audit workflow:
+
+- **Gemini (Google Antigravity):** Lead developer on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), and 10 (`v1.6.0`); independent auditor on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`).
+- **Claude:** Lead developer on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`); independent auditor on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), and 10 (`v1.6.0`).
+
+---
+
 ## License
 
 Released under the [MIT License](./LICENSE).

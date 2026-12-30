@@ -122,6 +122,10 @@ Ports 4000 and 5173 must be free (stop `pnpm dev` first). Rendering uses softwar
 - **Milestone 9 (v1.5.0 / v1.5.1):** Analyst annotations & Areas of Interest (AOI), client-side geofencing alerts, Wayback _Fade_/_Blink_ modes, and the NOAA aurora forecast layer.
 - **Milestone 10 (v1.6.0):** Optional open 3D DEM terrain (AWS Terrarium), dynamic clustering for dense live feeds, keyboard shortcuts + help dialog, and ES/EN localization.
 - **Milestone 11 (v2.0.0):** Playwright end-to-end suite (`pnpm test:e2e`) running in GitHub Actions CI.
+- **Milestone 12.1 (Planned — v2.1.0):** Timeline & Playback — temporal window filter (`1h / 6h / 24h`) and trajectory playback scrubber for aviation, maritime, and satellite tracks.
+- **Milestone 12.2 (Planned — v2.2.0):** Analyst Layer Import & Saved Sessions — local client-side GeoJSON / KML / GPX import (no server upload), named workspace sessions in `localStorage`, and full investigation bundle export.
+- **Milestone 12.3 (Planned — v2.3.0):** New Open OSINT Layers & Full Layer i18n — zero-key public infrastructure/sensor layers (e.g., TeleGeography submarine cables) plus complete ES/EN localization for layer names and filters.
+- **Milestone 12.4 (Planned — v2.4.0):** Production Hardening & Observability — `docker-compose.prod.yml` with TLS reverse proxy, configurable BFF rate limiting, diagnostics/metrics endpoint, and installable offline-ready PWA support.
 
 ---
 

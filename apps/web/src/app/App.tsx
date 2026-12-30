@@ -22,6 +22,8 @@ import {
 } from '../features/permalink/usePermalinkSync';
 import { SearchBox } from '../features/search/SearchBox';
 import { MeasureTool } from '../features/measure/MeasureTool';
+import { AnnotationsTool } from '../features/annotations/AnnotationsTool';
+import { startGeofenceWatcher } from '../features/annotations/geofenceWatcher';
 import { LazyErrorBoundary } from './LazyErrorBoundary';
 
 const CameraFeedModal = lazy(() =>
@@ -178,6 +180,8 @@ export function App() {
 
   usePermalinkSync();
 
+  useEffect(() => startGeofenceWatcher(), []);
+
   useEffect(() => {
     const client = new TelemetryClient();
     client.start();
@@ -303,6 +307,7 @@ export function App() {
         )}
 
         {activeMode === 'globe' && <MeasureTool />}
+        {activeMode === 'globe' && <AnnotationsTool />}
 
         <CoordinateReadout />
       </main>

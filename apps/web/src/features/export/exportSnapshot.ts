@@ -154,11 +154,19 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
     ctx.drawImage(beforeCanvas, 0, 0, width, height);
 
     // Clipped right ("after") release at active swipe percentage
-    const splitX = Math.round(width * (wayback.swipe / 100));
+    const swiping = wayback.mode === 'swipe';
+    const splitX = swiping ? Math.round(width * (wayback.swipe / 100)) : 0;
+    const afterAlpha =
+      wayback.mode === 'fade'
+        ? wayback.opacity / 100
+        : wayback.mode === 'blink' && !wayback.blinkShowAfter
+          ? 0
+          : 1;
     ctx.save();
     ctx.beginPath();
     ctx.rect(splitX, 0, width - splitX, height);
     ctx.clip();
+    ctx.globalAlpha = afterAlpha;
     ctx.drawImage(afterCanvas, 0, 0, width, height);
     ctx.restore();
 
@@ -168,17 +176,25 @@ export async function captureViewportSnapshot(now = new Date()): Promise<Snapsho
     );
 
     // Vertical divider line & release date badges
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(Math.max(0, splitX - 1), 0, 2, height);
+    if (swiping) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(Math.max(0, splitX - 1), 0, 2, height);
+    }
     if (wayback.beforeDate) drawPill(ctx, `LEFT: ${wayback.beforeDate}`, 12, 12, 'left');
     if (wayback.afterDate)
       drawPill(ctx, `RIGHT: ${wayback.afterDate}`, width - 12, 12, 'right');
 
+    const compareTag =
+      wayback.mode === 'fade'
+        ? ` FADE ${wayback.opacity}%`
+        : wayback.mode === 'blink'
+          ? ` BLINK ${wayback.blinkShowAfter ? 'RIGHT' : 'LEFT'}`
+          : '';
     drawAttributionFooter(
       ctx,
       width,
       height,
-      `OPENARGOS v${APP_VERSION} · WAYBACK · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
+      `OPENARGOS v${APP_VERSION} · WAYBACK${compareTag} · ${coords} · Z ${state.cameraPose.zoom.toFixed(1)} · ${utc}`,
       'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     );
   } else {

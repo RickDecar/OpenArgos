@@ -1,4 +1,4 @@
-# OpenArgos `v1.4.0`
+# OpenArgos `v1.5.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,8 +8,12 @@
 
 ---
 
-## Key Capabilities (v1.4.0)
+## Key Capabilities (v1.5.0)
 
+- **Annotations & Areas of Interest:** Notes and polygons drawn on the globe, stored only in your browser (`localStorage`) and included in GeoJSON exports.
+- **Client-side Geofencing:** Alerts when entities of the enabled, filtered layers enter or leave an area. Evaluated only while the tab is open; alerts from demo data are marked `SIMULATED`.
+- **Wayback Fade & Blink:** Besides the swipe divider, cross-fade both releases or alternate them once per second (paused by default with reduced motion).
+- **Aurora Forecast:** NOAA SWPC OVATION nowcast (public domain, no key), reduced to the strongest sample per grid cell; fictitious ovals in `DEMO_MODE`.
 - **NASA Natural Events Layer (EONET v3):** Zero-key public global feed of active wildfires, volcanoes, severe storms, sea ice, and floods built on the Community Provider SDK (Point and Polygon centroid normalization, category/search filters, and honest `[DEMO]` offline fixtures).
 - **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours, with optional disk cache `CELESTRAK_CACHE_PATH`), with orbit filters and the ground track of the selected satellite fetched on demand. `DEMO_MODE` uses fictitious, clearly labelled objects.
 - **Place & Coordinate Search:** Decimal and DMS coordinates are parsed offline in the browser; place names go through `GET /api/geocode` (OpenStreetMap Nominatim, cached and rate limited to 1 request/s). `DEMO_MODE` answers from a small offline catalog.
@@ -101,7 +105,7 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 6 (v1.2.0):** Smaller satellite updates: tracks are served per selected entity.
 - **Milestone 7 (v1.3.0):** NASA EONET natural events layer (`nasa-eonet-events`), geodesic ruler persistence in URL permalinks and GeoJSON export, WebSocket `permessage-deflate` compression, optional CelesTrak GP disk cache (`CELESTRAK_CACHE_PATH`), and cross-platform `pnpm docker:up` auto-start helper.
 - **Milestone 8 (v1.4.0):** Satellite 48h expiration snapshot cleanup (`StaleDataExpiredError`), geodesic ruler 24-point limit indicator, Node 24-native GitHub Actions CI, and tag-triggered GHCR container publishing (`release.yml`).
-- **Milestone 9 (Planned — v1.5.0):** Analyst annotations & Areas of Interest (AOI), client-side geofencing/alerts, Wayback _Fade_/_Blink_ modes, and submarine cables / space weather open layer.
+- **Milestone 9 (v1.5.0):** Analyst annotations & Areas of Interest (AOI), client-side geofencing alerts, Wayback _Fade_/_Blink_ modes, and the NOAA aurora forecast layer.
 - **Milestone 10 (Planned — v1.6.0):** Optional open 3D DEM terrain, dynamic clustering for dense live feeds, keyboard shortcuts, and ES/EN i18n.
 - **Milestone 11 (Planned — v2.0.0):** Automated Playwright end-to-end test suite (`pnpm test:e2e`) integrated into GitHub Actions CI.
 
@@ -113,7 +117,7 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 - **Public & Open Data Only:** OpenArgos does not include, endorse, or support scrapers that bypass authentication, paywalls, rate limits, or access controls.
 - **No PII Harvesting / No Stalking:** Do not use this software to track private individuals, harass people, or violate privacy and data protection laws (such as GDPR or local telecommunications/surveillance regulations).
-- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, NASA Earth Observatory EONET, CelesTrak, OpenStreetMap Nominatim, Esri World Imagery Wayback, and public webcam operators).
+- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, NASA Earth Observatory EONET, CelesTrak, NOAA Space Weather Prediction Center, OpenStreetMap Nominatim, Esri World Imagery Wayback, and public webcam operators).
 
 ---
 

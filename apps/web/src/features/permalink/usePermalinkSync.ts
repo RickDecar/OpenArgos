@@ -65,7 +65,9 @@ export function hydrateStoresFromUrl(search: string): void {
   if (
     parsed.waybackBefore !== undefined ||
     parsed.waybackAfter !== undefined ||
-    parsed.waybackSwipe !== undefined
+    parsed.waybackSwipe !== undefined ||
+    parsed.waybackMode !== undefined ||
+    parsed.waybackOpacity !== undefined
   ) {
     useWaybackStore.setState({
       ...(parsed.waybackBefore !== undefined
@@ -75,6 +77,8 @@ export function hydrateStoresFromUrl(search: string): void {
         ? { afterReleaseNum: parsed.waybackAfter }
         : {}),
       ...(parsed.waybackSwipe !== undefined ? { swipe: parsed.waybackSwipe } : {}),
+      ...(parsed.waybackMode !== undefined ? { mode: parsed.waybackMode } : {}),
+      ...(parsed.waybackOpacity !== undefined ? { opacity: parsed.waybackOpacity } : {}),
     });
   }
 
@@ -117,6 +121,8 @@ export function snapshotPermalinkState(): PermalinkState {
     waybackBefore: wayback.beforeReleaseNum,
     waybackAfter: wayback.afterReleaseNum,
     waybackSwipe: wayback.swipe,
+    waybackMode: wayback.mode,
+    waybackOpacity: wayback.opacity,
     ...(measure.active && measure.points.length > 0
       ? { measurePoints: measure.points }
       : {}),
@@ -173,7 +179,9 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
       if (
         state.beforeReleaseNum !== prev.beforeReleaseNum ||
         state.afterReleaseNum !== prev.afterReleaseNum ||
-        state.swipe !== prev.swipe
+        state.swipe !== prev.swipe ||
+        state.mode !== prev.mode ||
+        state.opacity !== prev.opacity
       ) {
         schedule();
       }

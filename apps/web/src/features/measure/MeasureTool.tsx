@@ -8,6 +8,7 @@ import {
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { formatDistance } from './formatDistance';
 import { useMeasureStore } from './useMeasureStore';
+import { useAnnotationStore } from '../annotations/useAnnotationStore';
 
 const NARROW_VIEWPORT_PX = 768;
 
@@ -31,6 +32,7 @@ export function MeasureTool() {
     if (!active) {
       const workbench = useWorkbenchStore.getState();
       workbench.selectEntity(null);
+      useAnnotationStore.getState().setPanelOpen(false);
       if (window.innerWidth < NARROW_VIEWPORT_PX) workbench.setLayerPanelOpen(false);
     }
     setActive(!active);

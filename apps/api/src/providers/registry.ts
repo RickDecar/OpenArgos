@@ -9,6 +9,7 @@ import {
 import { resolveFromMonorepoRoot } from '../config/env.js';
 import { createUsgsEarthquakesProvider } from './earthquakes/usgs.provider.js';
 import { createCelestrakSatellitesProvider } from './satellites/celestrak.provider.js';
+import { createNoaaAuroraProvider } from './spaceweather/aurora.provider.js';
 import { createNasaEonetProvider } from './eonet/eonet.provider.js';
 
 /** Callback invoked when any registered provider emits a live stream event. */
@@ -153,4 +154,5 @@ export function registerCommunityProviders(
     ),
   );
   registry.register(createNasaEonetProvider());
+  registry.register(createNoaaAuroraProvider());
 }

@@ -31,6 +31,74 @@ function imageryStyle(tileUrl: string): maplibregl.StyleSpecification {
 }
 
 const KEY_STEP = 2;
+/** One alternation per second: well below any flashing hazard threshold. */
+const BLINK_MS = 1000;
+const MODE_LABELS = { swipe: 'Swipe', fade: 'Fade', blink: 'Blink' } as const;
+
+/** Mode selector with the control that belongs to each comparison mode. */
+function CompareControls() {
+  const { mode, opacity, blinkShowAfter, setMode, setOpacity, toggleBlink } =
+    useWaybackStore();
+  const [paused, setPaused] = useState(
+    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  );
+
+  useEffect(() => {
+    if (mode !== 'blink' || paused) return;
+    const timer = window.setInterval(toggleBlink, BLINK_MS);
+    return () => window.clearInterval(timer);
+  }, [mode, paused, toggleBlink]);
+
+  return (
+    <div className="pointer-events-auto absolute left-1/2 top-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950/90 p-1.5 font-mono text-xs text-slate-200">
+      <div role="group" aria-label="Comparison mode" className="flex gap-1">
+        {(['swipe', 'fade', 'blink'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={mode === id}
+            onClick={() => setMode(id)}
+            className={`rounded px-2 py-0.5 ${mode === id ? 'bg-sky-500/25 text-sky-200' : 'text-slate-400'}`}
+          >
+            {MODE_LABELS[id]}
+          </button>
+        ))}
+      </div>
+      {mode === 'fade' && (
+        <input
+          type="range"
+          aria-label="Right release opacity"
+          min={0}
+          max={100}
+          value={opacity}
+          onChange={(e) => setOpacity(Number(e.target.value))}
+          className="w-28"
+        />
+      )}
+      {mode === 'blink' && (
+        <>
+          <button
+            type="button"
+            className="rounded border border-slate-700 px-2 py-0.5"
+            onClick={() => setPaused(!paused)}
+          >
+            {paused ? 'Play' : 'Pause'}
+          </button>
+          {paused && (
+            <button
+              type="button"
+              className="rounded border border-slate-700 px-2 py-0.5"
+              onClick={toggleBlink}
+            >
+              Flip
+            </button>
+          )}
+          <span aria-live="off">{blinkShowAfter ? 'Right' : 'Left'}</span>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Draggable and keyboard-operable divider between both maps. */
 function SwipeHandle({
@@ -99,6 +167,14 @@ function SwipeMaps({
   swipe: number;
   onSwipe: (value: number) => void;
 }) {
+  const mode = useWaybackStore((s) => s.mode);
+  const opacity = useWaybackStore((s) => s.opacity);
+  const blinkShowAfter = useWaybackStore((s) => s.blinkShowAfter);
+  // The upper map stays mounted and interactive in every mode.
+  const afterStyle =
+    mode === 'swipe'
+      ? { clipPath: `inset(0 0 0 ${swipe}%)` }
+      : { opacity: mode === 'fade' ? opacity / 100 : blinkShowAfter ? 1 : 0 };
   const beforeRef = useRef<HTMLDivElement | null>(null);
   const afterRef = useRef<HTMLDivElement | null>(null);
   const mapsRef = useRef<maplibregl.Map[]>([]);
@@ -214,7 +290,7 @@ function SwipeMaps({
           data-tiles-loaded="false"
         />
       </div>
-      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${swipe}%)` }}>
+      <div className="absolute inset-0" style={afterStyle}>
         <div
           ref={afterRef}
           className="h-full w-full"
@@ -222,7 +298,7 @@ function SwipeMaps({
           data-tiles-loaded="false"
         />
       </div>
-      <SwipeHandle value={swipe} onChange={onSwipe} />
+      {mode === 'swipe' && <SwipeHandle value={swipe} onChange={onSwipe} />}
     </>
   );
 }
@@ -333,6 +409,7 @@ export function WaybackComparator() {
         </p>
         {selector('after', 'Right release', after.releaseNum)}
       </div>
+      <CompareControls />
     </section>
   );
 }

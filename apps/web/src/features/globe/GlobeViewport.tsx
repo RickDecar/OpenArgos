@@ -8,6 +8,7 @@ import {
 } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
+import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { createTacticalDarkStyle } from './tacticalStyle';
 import { registerTacticalIcons } from './mapIcons';
 import { attachBasemapReadiness } from './tileReadiness';
@@ -47,6 +48,8 @@ export function GlobeViewport() {
     let shadowOverlayLoading = false;
     let measureOverlay: OverlayHandle | null = null;
     let measureOverlayLoading = false;
+    let annotationOverlay: OverlayHandle | null = null;
+    let annotationOverlayLoading = false;
     const viewportEl = containerRef.current.parentElement;
     const initialState = useWorkbenchStore.getState();
     const map = new maplibregl.Map({
@@ -99,6 +102,28 @@ export function GlobeViewport() {
           console.warn('[OpenArgos] Could not load the ruler overlay', err);
         });
     };
+
+    const ensureAnnotationOverlay = () => {
+      if (disposed || annotationOverlay || annotationOverlayLoading) return;
+      const { annotations, draft } = useAnnotationStore.getState();
+      if (!styleLoadedRef.current || (annotations.length === 0 && !draft)) return;
+      annotationOverlayLoading = true;
+      void import('../annotations/annotationOverlay')
+        .then(({ attachAnnotationOverlay }) => {
+          annotationOverlayLoading = false;
+          if (disposed) return;
+          annotationOverlay ??= attachAnnotationOverlay(map);
+          if (layersReadyRef.current) annotationOverlay.raise();
+        })
+        .catch((err: unknown) => {
+          annotationOverlayLoading = false;
+          console.warn('[OpenArgos] Could not load the annotation overlay', err);
+        });
+    };
+
+    /** While a map tool is collecting clicks, entities ignore the pointer. */
+    const isToolActive = () =>
+      useMeasureStore.getState().active || useAnnotationStore.getState().draft !== null;
 
     mapRef.current = map;
     map.addControl(
@@ -164,7 +189,7 @@ export function GlobeViewport() {
         map.on('click', symbolLayerId, (e) => {
           // In other modes a click has its own meaning (e.g. pinning the sun target).
           if (useWorkbenchStore.getState().activeMode !== 'globe') return;
-          if (useMeasureStore.getState().active) return;
+          if (isToolActive()) return;
           const hit = e.features?.[0];
           const entityId = hit?.properties?.id;
           if (typeof entityId === 'string') {
@@ -176,12 +201,12 @@ export function GlobeViewport() {
         });
 
         map.on('mouseenter', symbolLayerId, () => {
-          if (useMeasureStore.getState().active) return;
+          if (isToolActive()) return;
           map.getCanvas().style.cursor = 'pointer';
         });
 
         map.on('mouseleave', symbolLayerId, () => {
-          if (useMeasureStore.getState().active) return;
+          if (isToolActive()) return;
           map.getCanvas().style.cursor = '';
         });
       }
@@ -308,6 +333,7 @@ export function GlobeViewport() {
       // Lazy-attach on style.load (without waiting for remote tiles) when chronolocation is active.
       ensureShadowOverlay();
       ensureMeasureOverlay();
+      ensureAnnotationOverlay();
     });
 
     map.on('load', async () => {
@@ -355,6 +381,7 @@ export function GlobeViewport() {
       layersReadyRef.current = true;
       syncSources();
       shadowOverlay?.raise();
+      annotationOverlay?.raise();
       measureOverlay?.raise();
     });
 
@@ -426,6 +453,8 @@ export function GlobeViewport() {
 
     const unsubMeasure = useMeasureStore.subscribe(ensureMeasureOverlay);
 
+    const unsubAnnotations = useAnnotationStore.subscribe(ensureAnnotationOverlay);
+
     const registeredSet = registeredLayerIdsRef.current;
 
     return () => {
@@ -433,6 +462,8 @@ export function GlobeViewport() {
       unsubStore();
       unsubMeasure();
       measureOverlay?.dispose();
+      unsubAnnotations();
+      annotationOverlay?.dispose();
       basemapReadiness.dispose();
       shadowOverlay?.dispose();
       styleLoadedRef.current = false;

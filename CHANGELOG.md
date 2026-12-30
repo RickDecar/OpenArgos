@@ -2,6 +2,15 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.5.0] - 2026-12-30
+
+### Added
+
+- **Annotations and areas of interest:** notes and polygons stored in `localStorage` (validated on load), listed with go-to and delete, and exported as GeoJSON (RFC 7946 winding and antimeridian cut).
+- **Geofencing alerts:** client-side enter/exit alerts per area over enabled, filtered layers, with a silent baseline when areas, filters or layers change.
+- **Wayback fade and blink modes:** selectable comparison modes, persisted in permalinks (`wm`, `wo`) and honoured by PNG snapshots.
+- **Aurora layer (`noaa-aurora`):** NOAA SWPC OVATION nowcast aggregated per grid cell; observations older than three hours are cleared, and `DEMO_MODE` uses labelled fixtures.
+
 ## [1.4.0] - 2026-12-30
 
 ### Changed

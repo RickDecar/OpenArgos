@@ -6,6 +6,10 @@ export const permalinkModeSchema = z.enum(['globe', 'chronolocation', 'wayback']
 /** Supported MapLibre projections encoded in URL permalinks. */
 export const permalinkProjectionSchema = z.enum(['globe', 'mercator']);
 
+/** How the Wayback comparator shows both releases. */
+export const waybackModeSchema = z.enum(['swipe', 'fade', 'blink']);
+export type WaybackMode = z.infer<typeof waybackModeSchema>;
+
 const layerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
 const filterIdSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,39}$/);
 const MAX_FILTER_ENTRIES = 24;
@@ -48,6 +52,8 @@ export const permalinkStateSchema = z.object({
   waybackBefore: z.number().int().positive().nullable().optional(),
   waybackAfter: z.number().int().positive().nullable().optional(),
   waybackSwipe: z.number().int().min(0).max(100).optional(),
+  waybackMode: waybackModeSchema.optional(),
+  waybackOpacity: z.number().int().min(0).max(100).optional(),
   measurePoints: z.array(wgs84PointSchema).max(MAX_MEASURE_PERMALINK_POINTS).optional(),
 });
 
@@ -292,6 +298,17 @@ export function parsePermalink(search: string): PartialPermalinkState {
     .safeParse(parseIntStrict(params.get('ws')));
   if (ws.success) result.waybackSwipe = ws.data;
 
+  const wm = waybackModeSchema.safeParse(params.get('wm'));
+  if (wm.success) result.waybackMode = wm.data;
+
+  const wo = z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .safeParse(parseIntStrict(params.get('wo')));
+  if (wo.success) result.waybackOpacity = wo.data;
+
   const measurePoints = parseMeasureParam(params.get('m'));
   if (measurePoints) result.measurePoints = measurePoints;
 
@@ -344,6 +361,12 @@ export function serializePermalink(state: PermalinkState): string {
     if (valid.waybackBefore) params.set('wb', String(valid.waybackBefore));
     if (valid.waybackAfter) params.set('wa', String(valid.waybackAfter));
     if (valid.waybackSwipe !== undefined) params.set('ws', String(valid.waybackSwipe));
+    if (valid.waybackMode && valid.waybackMode !== 'swipe') {
+      params.set('wm', valid.waybackMode);
+      if (valid.waybackMode === 'fade' && valid.waybackOpacity !== undefined) {
+        params.set('wo', String(valid.waybackOpacity));
+      }
+    }
   }
 
   if (valid.measurePoints && valid.measurePoints.length > 0) {

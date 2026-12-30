@@ -61,6 +61,11 @@ const ICON_SVGS: Record<LayerStyleHint['icon'], string> = {
       <path d="M16 14.5 C18.2 17.5 19.8 19.4 19.8 22 C19.8 24.3 18.1 26 16 26 C13.9 26 12.2 24.3 12.2 22 C12.2 19.6 14 17.6 16 14.5 Z"
         fill="#fef08a"/>
     </svg>`,
+  aurora: `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="13" fill="#4ade80" fill-opacity="0.25"/>
+      <circle cx="16" cy="16" r="6" fill="#4ade80" stroke="#020617" stroke-width="1.5"/>
+    </svg>`,
   dot: `
     <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
       <circle cx="16" cy="16" r="8" fill="#38bdf8" stroke="#020617" stroke-width="2"/>

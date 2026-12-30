@@ -3,6 +3,7 @@ import {
   APP_VERSION,
   METERS_PER_NAUTICAL_MILE,
   applyLayerFilters,
+  areaToPolygons,
   distanceMeters,
   greatCirclePoints,
   initialBearingDeg,
@@ -11,6 +12,7 @@ import {
 } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
+import { useAnnotationStore } from '../annotations/useAnnotationStore';
 import { useMeasureStore } from '../measure/useMeasureStore';
 
 export interface ExportedGeoJsonMetadata {
@@ -193,8 +195,53 @@ export async function buildExportGeoJson(
     });
   }
 
+  const { annotations } = useAnnotationStore.getState();
+  if (annotations.length > 0) {
+    sources.push({
+      id: 'analyst-annotations',
+      name: 'Analyst Annotations',
+      status: 'ok',
+      simulated: false,
+      attribution: {
+        name: 'Local analyst input',
+        url: 'https://github.com/RickDecar/OpenArgos',
+        license: 'User-provided',
+      },
+    });
+    for (const annotation of annotations) {
+      let geometry: Feature['geometry'];
+      if (annotation.kind === 'note') {
+        const { lon, lat } = annotation.point;
+        geometry = { type: 'Point', coordinates: [lon, lat] };
+      } else {
+        const polygons = areaToPolygons(annotation.ring);
+        geometry =
+          polygons.length === 1
+            ? { type: 'Polygon', coordinates: polygons }
+            : { type: 'MultiPolygon', coordinates: polygons.map((ring) => [ring]) };
+      }
+      features.push({
+        type: 'Feature',
+        id: annotation.id,
+        geometry,
+        properties: {
+          providerId: 'analyst-annotations',
+          kind: annotation.kind,
+          title: annotation.kind === 'note' ? annotation.text : annotation.name,
+          simulated: false,
+          timestamp: annotation.createdAt,
+          sourceAttribution: 'Local analyst input',
+        },
+      });
+    }
+  }
+
   // Client-side analytical overlays (Sun & Shadow, Geodesic Ruler) should not mask DEMO telemetry as "mixed".
-  const overlayIds = new Set(['sun-shadow-chronolocation', 'geodesic-measure']);
+  const overlayIds = new Set([
+    'sun-shadow-chronolocation',
+    'geodesic-measure',
+    'analyst-annotations',
+  ]);
   const telemetrySources = sources.filter((s) => !overlayIds.has(s.id));
   const modeSources = telemetrySources.length > 0 ? telemetrySources : sources;
   const demoCount = modeSources.filter((s) => s.simulated).length;

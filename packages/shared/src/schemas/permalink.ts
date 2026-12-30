@@ -10,11 +10,17 @@ const layerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
 const filterIdSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,39}$/);
 const MAX_FILTER_ENTRIES = 24;
 export const MAX_FILTER_TEXT = 64;
+export const MAX_MEASURE_PERMALINK_POINTS = 24;
 const filterValueSchema = z.union([
   z.string().max(MAX_FILTER_TEXT),
   z.number().finite(),
   z.boolean(),
 ]);
+
+const wgs84PointSchema = z.object({
+  lon: z.number().finite().min(-180).max(180),
+  lat: z.number().finite().min(-90).max(90),
+});
 
 /** Full validated URL permalink state for OpenArgos. */
 export const permalinkStateSchema = z.object({
@@ -42,6 +48,7 @@ export const permalinkStateSchema = z.object({
   waybackBefore: z.number().int().positive().nullable().optional(),
   waybackAfter: z.number().int().positive().nullable().optional(),
   waybackSwipe: z.number().int().min(0).max(100).optional(),
+  measurePoints: z.array(wgs84PointSchema).max(MAX_MEASURE_PERMALINK_POINTS).optional(),
 });
 
 export type PermalinkState = z.infer<typeof permalinkStateSchema>;
@@ -94,6 +101,42 @@ function sanitizeLayerFilters(
     }
   }
   return safe;
+}
+
+/** Sanitizes user measurement points so `serializePermalink` never throws on overflow or NaN. */
+function sanitizeMeasurePoints(
+  points: PermalinkState['measurePoints'],
+): NonNullable<PermalinkState['measurePoints']> | undefined {
+  if (!points || points.length === 0) return undefined;
+  const safe: NonNullable<PermalinkState['measurePoints']> = [];
+  for (const pt of points) {
+    const parsed = wgs84PointSchema.safeParse(pt);
+    if (parsed.success) {
+      safe.push(parsed.data);
+      if (safe.length >= MAX_MEASURE_PERMALINK_POINTS) break;
+    }
+  }
+  return safe.length > 0 ? safe : undefined;
+}
+
+/** Parses `m=lat,lon;lat,lon;...` into validated WGS84 points, dropping malformed entries safely. */
+function parseMeasureParam(
+  raw: string | null,
+): NonNullable<PermalinkState['measurePoints']> | undefined {
+  if (!raw || raw.trim() === '') return undefined;
+  const points: NonNullable<PermalinkState['measurePoints']> = [];
+  for (const segment of raw.split(';')) {
+    const parts = segment.split(',');
+    if (parts.length !== 2) continue;
+    const lat = parseFiniteNumber(parts[0] ?? null);
+    const lon = parseFiniteNumber(parts[1] ?? null);
+    const parsed = wgs84PointSchema.safeParse({ lon, lat });
+    if (parsed.success) {
+      points.push(parsed.data);
+      if (points.length >= MAX_MEASURE_PERMALINK_POINTS) break;
+    }
+  }
+  return points.length > 0 ? points : undefined;
 }
 
 /** Encodes active filters, skipping values that mean "no filtering". */
@@ -249,6 +292,9 @@ export function parsePermalink(search: string): PartialPermalinkState {
     .safeParse(parseIntStrict(params.get('ws')));
   if (ws.success) result.waybackSwipe = ws.data;
 
+  const measurePoints = parseMeasureParam(params.get('m'));
+  if (measurePoints) result.measurePoints = measurePoints;
+
   return result;
 }
 
@@ -260,6 +306,7 @@ export function serializePermalink(state: PermalinkState): string {
   const valid = permalinkStateSchema.parse({
     ...state,
     layerFilters: sanitizeLayerFilters(state.layerFilters),
+    measurePoints: sanitizeMeasurePoints(state.measurePoints),
   });
   const params = new URLSearchParams();
 
@@ -297,6 +344,13 @@ export function serializePermalink(state: PermalinkState): string {
     if (valid.waybackBefore) params.set('wb', String(valid.waybackBefore));
     if (valid.waybackAfter) params.set('wa', String(valid.waybackAfter));
     if (valid.waybackSwipe !== undefined) params.set('ws', String(valid.waybackSwipe));
+  }
+
+  if (valid.measurePoints && valid.measurePoints.length > 0) {
+    params.set(
+      'm',
+      valid.measurePoints.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';'),
+    );
   }
 
   return `?${params.toString()}`;

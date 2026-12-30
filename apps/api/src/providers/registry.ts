@@ -6,8 +6,10 @@ import {
   type ProviderHealth,
   type ProviderStreamEvent,
 } from '@openargos/shared';
+import { resolveFromMonorepoRoot } from '../config/env.js';
 import { createUsgsEarthquakesProvider } from './earthquakes/usgs.provider.js';
 import { createCelestrakSatellitesProvider } from './satellites/celestrak.provider.js';
+import { createNasaEonetProvider } from './eonet/eonet.provider.js';
 
 /** Callback invoked when any registered provider emits a live stream event. */
 export type ProviderEventListener = (layerId: string, event: ProviderStreamEvent) => void;
@@ -129,11 +131,26 @@ export class ProviderRegistry {
   }
 }
 
+/** Optional runtime settings forwarded to community providers. */
+export interface CommunityProviderOptions {
+  celestrakCachePath?: string;
+}
+
 /**
  * Registers OpenArgos community reference plugins built on the Provider SDK.
  * Contributors can add new open OSINT providers here without touching the frontend.
  */
-export function registerCommunityProviders(registry: ProviderRegistry): void {
+export function registerCommunityProviders(
+  registry: ProviderRegistry,
+  options: CommunityProviderOptions = {},
+): void {
   registry.register(createUsgsEarthquakesProvider());
-  registry.register(createCelestrakSatellitesProvider());
+  registry.register(
+    createCelestrakSatellitesProvider(
+      options.celestrakCachePath?.trim()
+        ? { cachePath: resolveFromMonorepoRoot(options.celestrakCachePath.trim()) }
+        : {},
+    ),
+  );
+  registry.register(createNasaEonetProvider());
 }

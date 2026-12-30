@@ -51,6 +51,7 @@ const envSchema = z.object({
   OPENSKY_CLIENT_SECRET: z.string().optional(),
   AISSTREAM_API_KEY: z.string().optional(),
   CAMERAS_CATALOG_PATH: z.string().optional(),
+  CELESTRAK_CACHE_PATH: z.string().optional(),
 });
 
 /** Validated runtime configuration for the OpenArgos BFF server. */

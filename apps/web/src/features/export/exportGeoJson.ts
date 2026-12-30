@@ -1,11 +1,17 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import {
   APP_VERSION,
+  METERS_PER_NAUTICAL_MILE,
   applyLayerFilters,
+  distanceMeters,
+  greatCirclePoints,
+  initialBearingDeg,
+  splitAntimeridianLine,
   type ProviderAttribution,
 } from '@openargos/shared';
 import { trailOf, useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
+import { useMeasureStore } from '../measure/useMeasureStore';
 
 export interface ExportedGeoJsonMetadata {
   generator: string;
@@ -128,14 +134,77 @@ export async function buildExportGeoJson(
     }
   }
 
-  const demoCount = sources.filter((s) => s.simulated).length;
-  const liveCount = sources.filter(
+  const measure = useMeasureStore.getState();
+  if (state.activeMode === 'globe' && measure.active && measure.points.length >= 2) {
+    const segments = measure.points.slice(1).map((to, idx) => {
+      const from = measure.points[idx] ?? to;
+      return {
+        index: idx + 1,
+        from: [from.lon, from.lat],
+        to: [to.lon, to.lat],
+        distanceMeters: Math.round(distanceMeters(from, to)),
+        initialBearingDeg: Number(initialBearingDeg(from, to).toFixed(1)),
+      };
+    });
+    const totalDistanceMeters = segments.reduce((sum, s) => sum + s.distanceMeters, 0);
+    const densifiedPath = measure.points.slice(1).flatMap((to, idx) => {
+      const from = measure.points[idx] ?? to;
+      const arc = greatCirclePoints(from, to);
+      return idx === 0 ? arc : arc.slice(1);
+    });
+    const splitLines = splitAntimeridianLine(densifiedPath);
+    const rulerGeometry: Feature['geometry'] =
+      splitLines.length > 1
+        ? { type: 'MultiLineString', coordinates: splitLines }
+        : {
+            type: 'LineString',
+            coordinates: splitLines[0] ?? measure.points.map((p) => [p.lon, p.lat]),
+          };
+
+    sources.push({
+      id: 'geodesic-measure',
+      name: 'Geodesic Ruler',
+      status: 'ok',
+      simulated: false,
+      attribution: {
+        name: 'OpenArgos Geodesic Engine',
+        url: 'https://github.com/RickDecar/OpenArgos',
+        license: 'MIT',
+      },
+    });
+
+    features.push({
+      type: 'Feature',
+      id: 'geodesic-measurement',
+      geometry: rulerGeometry,
+      properties: {
+        providerId: 'geodesic-measure',
+        simulated: false,
+        timestamp: exportedAt,
+        pointCount: measure.points.length,
+        totalDistanceMeters,
+        totalDistanceKm: Number((totalDistanceMeters / 1000).toFixed(3)),
+        totalDistanceNm: Number(
+          (totalDistanceMeters / METERS_PER_NAUTICAL_MILE).toFixed(3),
+        ),
+        segments,
+        sourceAttribution: 'OpenArgos Geodesic Engine (WGS84 Great-Circle, MIT)',
+      },
+    });
+  }
+
+  // Client-side analytical overlays (Sun & Shadow, Geodesic Ruler) should not mask DEMO telemetry as "mixed".
+  const overlayIds = new Set(['sun-shadow-chronolocation', 'geodesic-measure']);
+  const telemetrySources = sources.filter((s) => !overlayIds.has(s.id));
+  const modeSources = telemetrySources.length > 0 ? telemetrySources : sources;
+  const demoCount = modeSources.filter((s) => s.simulated).length;
+  const liveCount = modeSources.filter(
     (s) => !s.simulated && (s.status === 'ok' || s.status === 'degraded'),
   ).length;
   const dataMode: 'demo' | 'mixed' | 'live' =
     demoCount > 0 && liveCount > 0
       ? 'mixed'
-      : demoCount > 0 || (sources.length === 0 && state.demoMode)
+      : demoCount > 0 || (modeSources.length === 0 && state.demoMode)
         ? 'demo'
         : 'live';
 

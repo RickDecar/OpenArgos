@@ -4,6 +4,7 @@ import type { GeoEntityFeature, LayerDescriptor } from '@openargos/shared';
 import { LazyErrorBoundary } from '../app/LazyErrorBoundary';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import { useChronoStore } from '../features/chronolocation/useChronoStore';
+import { useMeasureStore } from '../features/measure/useMeasureStore';
 import { useWaybackStore } from '../features/wayback/useWaybackStore';
 import { buildExportGeoJson } from '../features/export/exportGeoJson';
 import { captureViewportSnapshot } from '../features/export/exportSnapshot';
@@ -96,6 +97,7 @@ describe('GeoJSON and PNG snapshot exports', () => {
       layerFilters: {},
       layerData: {},
     });
+    useMeasureStore.setState({ active: false, points: [] });
     useWaybackStore.getState().reset();
   });
 
@@ -157,6 +159,80 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(
       exported.metadata.sources.some((s) => s.id === 'sun-shadow-chronolocation'),
     ).toBe(true);
+  });
+
+  it('includes active geodesic ruler LineString in GeoJSON while keeping DEMO dataMode honest', async () => {
+    useWorkbenchStore.setState({
+      activeMode: 'globe',
+      demoMode: true,
+      layers: [SAMPLE_LAYER],
+      enabledLayers: { 'usgs-earthquakes': true },
+      layerFilters: {},
+      layerData: {
+        'usgs-earthquakes': { type: 'FeatureCollection', features: FEATURES },
+      },
+    });
+    useMeasureStore.setState({
+      active: true,
+      points: [
+        { lon: -0.1276, lat: 51.5072 },
+        { lon: 2.3522, lat: 48.8566 },
+      ],
+    });
+
+    const exported = await buildExportGeoJson(new Date('2026-12-30T10:00:00.000Z'));
+    // Analytical ruler overlay must NOT disguise DEMO telemetry as "mixed"
+    expect(exported.metadata.demoMode).toBe(true);
+    expect(exported.metadata.dataMode).toBe('demo');
+    expect(exported.metadata.sources.some((s) => s.id === 'geodesic-measure')).toBe(true);
+
+    const rulerFeature = exported.features.find((f) => f.id === 'geodesic-measurement');
+    expect(rulerFeature).toBeDefined();
+    expect(rulerFeature?.geometry.type).toBe('LineString');
+    if (rulerFeature?.geometry.type === 'LineString') {
+      // Great-circle arc is densified (> 2 vertices) from London to Paris
+      expect(rulerFeature.geometry.coordinates.length).toBeGreaterThan(20);
+      expect(rulerFeature.geometry.coordinates[0]?.[0]).toBeCloseTo(-0.1276, 4);
+      expect(rulerFeature.geometry.coordinates[0]?.[1]).toBeCloseTo(51.5072, 4);
+      expect(rulerFeature.geometry.coordinates.at(-1)?.[0]).toBeCloseTo(2.3522, 4);
+      expect(rulerFeature.geometry.coordinates.at(-1)?.[1]).toBeCloseTo(48.8566, 4);
+    }
+    expect(rulerFeature?.properties?.totalDistanceKm).toBeGreaterThan(330);
+    expect(rulerFeature?.properties?.totalDistanceKm).toBeLessThan(360);
+    expect(rulerFeature?.properties?.segments).toHaveLength(1);
+    expect(rulerFeature?.properties?.timestamp).toBe('2026-12-30T10:00:00.000Z');
+
+    // Antimeridian crossing (Tokyo -> San Francisco) exports RFC 7946 MultiLineString split at ±180°
+    useMeasureStore.setState({
+      active: true,
+      points: [
+        { lon: 139.69, lat: 35.68 },
+        { lon: -122.42, lat: 37.77 },
+      ],
+    });
+    const transPacific = await buildExportGeoJson(new Date('2026-12-30T10:00:00.000Z'));
+    const pacificRuler = transPacific.features.find(
+      (f) => f.id === 'geodesic-measurement',
+    );
+    expect(pacificRuler?.geometry.type).toBe('MultiLineString');
+    if (pacificRuler?.geometry.type === 'MultiLineString') {
+      expect(pacificRuler.geometry.coordinates).toHaveLength(2);
+      for (const line of pacificRuler.geometry.coordinates) {
+        expect(line.length).toBeGreaterThanOrEqual(2);
+        for (let i = 0; i < line.length; i += 1) {
+          const [lon] = line[i]!;
+          expect(lon).toBeGreaterThanOrEqual(-180);
+          expect(lon).toBeLessThanOrEqual(180);
+          if (i > 0) {
+            expect(Math.abs(lon! - line[i - 1]![0]!)).toBeLessThanOrEqual(180);
+          }
+        }
+      }
+      expect(pacificRuler.geometry.coordinates[0]?.at(-1)?.[0]).toBe(180);
+      expect(pacificRuler.geometry.coordinates[1]?.[0]?.[0]).toBe(-180);
+    }
+    expect(pacificRuler?.properties?.totalDistanceKm).toBeGreaterThan(8200);
+    expect(pacificRuler?.properties?.totalDistanceKm).toBeLessThan(8350);
   });
 
   it('composites Globe PNG with DEMO DATA stamp and ALL 4 visible layer attributions (B1, I4), plus Wayback PNG', async () => {
@@ -236,7 +312,7 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(drawImage).toHaveBeenCalledWith(globeCanvas, 0, 0, 800, 600);
 
     const renderedText = fillText.mock.calls.map((c) => String(c[0])).join(' | ');
-    expect(renderedText).toContain('OPENARGOS v1.2.0');
+    expect(renderedText).toContain('OPENARGOS v1.3.0');
     expect(renderedText).toContain('MIXED DATA');
     expect(renderedText).toContain('ADSB.lol / OpenSky');
     expect(renderedText).toContain('AIS Maritime [SIMULATED DEMO]');

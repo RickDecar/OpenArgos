@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   classifyOrbit,
@@ -147,5 +150,97 @@ describe('CelesTrak satellites provider', () => {
     fetchFn.mockImplementation(() => Promise.reject(new Error('down')));
     time += 3 * 60 * 60 * 1000;
     expect((await provider.fetchSnapshot({}, live)).features).toHaveLength(1);
+  });
+
+  it('persists and reuses GP elements from optional disk cache within TTL, ignores corrupt cache, and skips disk in DEMO_MODE', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openargos-celestrak-'));
+    const cachePath = path.join(tmpDir, 'gp-cache.json');
+    try {
+      // 1. DEMO_MODE must never read or write cachePath
+      const demoProvider = createCelestrakSatellitesProvider({
+        cachePath,
+        now: () => NOW,
+      });
+      await demoProvider.fetchSnapshot({}, { demoMode: true, logger });
+      expect(fs.existsSync(cachePath)).toBe(false);
+
+      // 2. Live fetch writes cache to disk
+      const fetchFirst = vi.fn(ok);
+      const firstProvider = createCelestrakSatellitesProvider({
+        fetchFn: fetchFirst,
+        cachePath,
+        now: () => NOW,
+      });
+      const firstSnap = await firstProvider.fetchSnapshot({}, live);
+      expect(firstSnap.features).toHaveLength(1);
+      expect(fetchFirst).toHaveBeenCalledTimes(4);
+      expect(fs.existsSync(cachePath)).toBe(true);
+
+      // 3. New provider instance within 2h TTL reuses disk cache with zero network requests
+      const fetchSecond = vi.fn(ok);
+      const secondProvider = createCelestrakSatellitesProvider({
+        fetchFn: fetchSecond,
+        cachePath,
+        now: () => NOW + 30 * 60 * 1000,
+      });
+      const cachedSnap = await secondProvider.fetchSnapshot({}, live);
+      expect(cachedSnap.features).toHaveLength(1);
+      expect(fetchSecond).not.toHaveBeenCalled();
+
+      // 4. Corrupt cache file is ignored gracefully and falls back to live download
+      fs.writeFileSync(cachePath, '{not valid json', 'utf8');
+      const fetchThird = vi.fn(ok);
+      const thirdProvider = createCelestrakSatellitesProvider({
+        fetchFn: fetchThird,
+        cachePath,
+        now: () => NOW + 60 * 60 * 1000,
+      });
+      const recoveredSnap = await thirdProvider.fetchSnapshot({}, live);
+      expect(recoveredSnap.features).toHaveLength(1);
+      expect(fetchThird).toHaveBeenCalledTimes(4);
+
+      // 5. Cache older than 48h (e.g. 200 days) is discarded and NEVER served as live when CelesTrak fails
+      fs.writeFileSync(
+        cachePath,
+        JSON.stringify({
+          fetchedAt: NOW - 200 * 24 * 60 * 60 * 1000,
+          records: [ISS],
+        }),
+        'utf8',
+      );
+      const failingFetch = vi.fn(() =>
+        Promise.resolve(new Response('', { status: 503 })),
+      );
+      const expiredCacheProvider = createCelestrakSatellitesProvider({
+        fetchFn: failingFetch,
+        cachePath,
+        now: () => NOW,
+      });
+      const expiredSnap = await expiredCacheProvider.fetchSnapshot({}, live);
+      expect(expiredSnap.features).toHaveLength(0);
+      expect((await expiredCacheProvider.healthCheck()).status).toBe('offline');
+
+      // 6. Cache >2h TTL but <=48h (5h old) + CelesTrak 503 serves cached satellite with honest 'degraded' health & age
+      fs.writeFileSync(
+        cachePath,
+        JSON.stringify({
+          fetchedAt: NOW - 5 * 60 * 60 * 1000,
+          records: [ISS],
+        }),
+        'utf8',
+      );
+      const degradedProvider = createCelestrakSatellitesProvider({
+        fetchFn: failingFetch,
+        cachePath,
+        now: () => NOW,
+      });
+      const degradedSnap = await degradedProvider.fetchSnapshot({}, live);
+      expect(degradedSnap.features).toHaveLength(1);
+      const degradedHealth = await degradedProvider.healthCheck();
+      expect(degradedHealth.status).toBe('degraded');
+      expect(degradedHealth.message).toContain('5h old');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

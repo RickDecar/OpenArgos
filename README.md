@@ -1,4 +1,4 @@
-# OpenArgos `v1.2.0`
+# OpenArgos `v1.3.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,11 +8,13 @@
 
 ---
 
-## Key Capabilities (v1.2.0)
+## Key Capabilities (v1.3.0)
 
-- **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours), with orbit filters and the ground track of the selected satellite, fetched on demand to keep periodic updates small. `DEMO_MODE` uses fictitious, clearly labelled objects.
+- **NASA Natural Events Layer (EONET v3):** Zero-key public global feed of active wildfires, volcanoes, severe storms, sea ice, and floods built on the Community Provider SDK (Point and Polygon centroid normalization, category/search filters, and honest `[DEMO]` offline fixtures).
+- **Satellite Layer:** Positions propagated with SGP4 (`satellite.js`) from public CelesTrak GP elements (downloaded at most every two hours, with optional disk cache `CELESTRAK_CACHE_PATH`), with orbit filters and the ground track of the selected satellite fetched on demand. `DEMO_MODE` uses fictitious, clearly labelled objects.
 - **Place & Coordinate Search:** Decimal and DMS coordinates are parsed offline in the browser; place names go through `GET /api/geocode` (OpenStreetMap Nominatim, cached and rate limited to 1 request/s). `DEMO_MODE` answers from a small offline catalog.
-- **Geodesic Ruler:** Multi-point great-circle distance (m / km / nm) with initial bearing per segment.
+- **Geodesic Ruler (Permalinks & GeoJSON):** Multi-point great-circle distance (m / km / nm) with initial bearing per segment, persisted in URL permalinks (`m=`) and exported as RFC 7946 `LineString` GeoJSON.
+- **WebSocket Compression & Container Helper:** `permessage-deflate` compression enabled on `/ws` snapshots, plus `pnpm docker:up` to auto-start Docker Desktop on Windows/macOS when stopped before launching `docker compose up --build`.
 
 - **Zero-Key Offline-First DX (`DEMO_MODE=true`):** Runs locally with realistic simulated telemetry and bundled fallback catalogs out of the box—no API keys required.
 - **Community Provider SDK & Reference Plugin:** Build new public OSINT layers with `createPollingProvider` (`@openargos/shared`) without touching the frontend. See [`docs/PROVIDERS.md`](./docs/PROVIDERS.md) and the built-in **USGS Earthquakes (24h)** reference plugin.
@@ -49,6 +51,7 @@ pnpm typecheck      # Strict TypeScript check across all workspaces
 pnpm test           # Vitest unit & integration tests (offline)
 pnpm build          # Production build (shared -> api -> web)
 pnpm clean          # Remove all dist/ artifacts
+pnpm docker:up      # Auto-start Docker Desktop (Win/macOS) if stopped and run docker compose up --build
 docker compose up --build
 ```
 
@@ -80,6 +83,7 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 4 (Completed — v1.0.0):** Community Provider SDK (`createPollingProvider`) & USGS Earthquakes reference plugin, Zod-validated URL permalinks, GeoJSON & non-blank PNG snapshot export, lazy route/vendor code-splitting performance hardening, CI/CD Docker build verification, and v1.0.0 release.
 - **Milestone 5 (v1.1.0):** Satellite layer (CelesTrak GP + SGP4), place/coordinate search, geodesic ruler, and layer filters in URL permalinks.
 - **Milestone 6 (v1.2.0):** Smaller satellite updates: tracks are served per selected entity.
+- **Milestone 7 (v1.3.0):** NASA EONET natural events layer (`nasa-eonet-events`), geodesic ruler persistence in URL permalinks and GeoJSON export, WebSocket `permessage-deflate` compression, optional CelesTrak GP disk cache (`CELESTRAK_CACHE_PATH`), and cross-platform `pnpm docker:up` auto-start helper.
 
 ---
 
@@ -89,7 +93,7 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 - **Public & Open Data Only:** OpenArgos does not include, endorse, or support scrapers that bypass authentication, paywalls, rate limits, or access controls.
 - **No PII Harvesting / No Stalking:** Do not use this software to track private individuals, harass people, or violate privacy and data protection laws (such as GDPR or local telecommunications/surveillance regulations).
-- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, CelesTrak, OpenStreetMap Nominatim, Esri World Imagery Wayback, and public webcam operators).
+- **Attribution & Upstream Terms:** Users and operators deploying OpenArgos with live feeds are responsible for complying with the Terms of Service and attribution requirements of each upstream data provider (OpenStreetMap/OpenFreeMap, OpenSky Network, ADSB.lol, AISStream, USGS Earthquake Hazards Program, NASA Earth Observatory EONET, CelesTrak, OpenStreetMap Nominatim, Esri World Imagery Wayback, and public webcam operators).
 
 ---
 

@@ -90,6 +90,9 @@ export function GlobeViewport() {
           measureOverlayLoading = false;
           if (disposed) return;
           measureOverlay ??= attachMeasureOverlay(map);
+          if (layersReadyRef.current) {
+            measureOverlay.raise();
+          }
         })
         .catch((err: unknown) => {
           measureOverlayLoading = false;

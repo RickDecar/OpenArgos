@@ -2,6 +2,16 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- **NASA Natural Events layer (`nasa-eonet-events`):** Zero-key community provider built on `createPollingProvider` streaming active global wildfires, volcanoes, severe storms, sea/lake ice, and floods from NASA EONET v3 (supporting Point and Polygon centroid geometries, event type/search filters, and honest `[DEMO]` offline fixtures).
+- **Geodesic ruler in URL permalinks & GeoJSON export:** Active ruler waypoints persist in validated, size-capped `m=` URL parameters (max 24 points) and export as RFC 7946 `LineString` GeoJSON features with total distance (`m`/`km`/`nm`) and per-segment bearings while preserving honest `demo`/`mixed`/`live` telemetry `dataMode`.
+- **WebSocket `permessage-deflate` compression:** Enabled by default on `/ws` (`threshold: 1024`, no context takeover) to reduce real-time snapshot bandwidth while preserving `maxPayload` limits.
+- **Optional CelesTrak GP disk cache (`CELESTRAK_CACHE_PATH`):** Atomically persists downloaded OMM elements across API restarts within the 2-hour CelesTrak TTL (disabled by default; ignored in `DEMO_MODE`).
+- **Cross-platform `pnpm docker:up` helper (`scripts/docker-up.mjs`):** Checks `docker info`, launches Docker Desktop automatically on Windows/macOS when stopped, waits for readiness, and runs `docker compose up --build`.
+
 ## [1.2.0] - 2026-12-30
 
 ### Changed

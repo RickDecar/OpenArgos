@@ -3,6 +3,7 @@ import {
   distanceMeters,
   greatCirclePoints,
   initialBearingDeg,
+  splitAntimeridianLine,
   unwrapLongitudes,
 } from '../utils/geodesy.js';
 import { parseCoordinates } from '../utils/coordinates.js';
@@ -37,6 +38,22 @@ describe('geodesy', () => {
   it('does not produce NaN for coincident or antipodal points', () => {
     expect(greatCirclePoints(LONDON, LONDON)).toHaveLength(2);
     expect(greatCirclePoints({ lat: 0, lon: 0 }, { lat: 0, lon: 180 })).toHaveLength(2);
+  });
+
+  it('splits antimeridian-crossing great-circle arcs into RFC 7946 MultiLineString segments', () => {
+    const tokyo = { lat: 35.68, lon: 139.69 };
+    const sf = { lat: 37.77, lon: -122.42 };
+    const parts = splitAntimeridianLine(greatCirclePoints(tokyo, sf, 32));
+    expect(parts).toHaveLength(2);
+    expect(parts[0]?.at(-1)?.[0]).toBe(180);
+    expect(parts[1]?.[0]?.[0]).toBe(-180);
+    expect(parts[0]?.at(-1)?.[1]).toBe(parts[1]?.[0]?.[1]);
+    for (const part of parts) {
+      for (let i = 1; i < part.length; i += 1) {
+        expect(Math.abs(part[i]![0] - part[i - 1]![0])).toBeLessThanOrEqual(180);
+      }
+    }
+    expect(splitAntimeridianLine(greatCirclePoints(LONDON, PARIS, 16))).toHaveLength(1);
   });
 });
 

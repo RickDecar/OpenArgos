@@ -16,11 +16,12 @@ interface ClientSession {
   filters: Record<string, FilterValues>;
 }
 
-/** Options controlling WebSocket Hub security and limits. */
+/** Options controlling WebSocket Hub security, compression, and limits. */
 export interface TelemetryWsHubOptions {
   demoMode: boolean;
   allowedOrigins: string[];
   maxPayloadBytes?: number;
+  enableCompression?: boolean;
 }
 
 const DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024; // 64 KB
@@ -49,6 +50,16 @@ export class TelemetryWsHub {
       server,
       path: '/ws',
       maxPayload: options.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES,
+      perMessageDeflate:
+        options.enableCompression === false
+          ? false
+          : {
+              zlibDeflateOptions: { level: 3 },
+              clientNoContextTakeover: true,
+              serverNoContextTakeover: true,
+              concurrencyLimit: 10,
+              threshold: 1024,
+            },
       verifyClient: ({ req }, done) => {
         if (!this.isOriginAllowed(req)) {
           done(false, 403, 'Forbidden Origin');

@@ -46,7 +46,9 @@ async function main(): Promise<void> {
       catalogPath: env.CAMERAS_CATALOG_PATH,
     }),
   );
-  registerCommunityProviders(registry);
+  registerCommunityProviders(registry, {
+    celestrakCachePath: env.CELESTRAK_CACHE_PATH,
+  });
 
   await registry.startAll();
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import type { LonLat } from '@openargos/shared';
+import { MAX_MEASURE_PERMALINK_POINTS, type LonLat } from '@openargos/shared';
 
-const MAX_POINTS = 100;
+const MAX_POINTS = MAX_MEASURE_PERMALINK_POINTS;
 
 export interface MeasureState {
   active: boolean;

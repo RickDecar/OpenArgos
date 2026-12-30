@@ -6,6 +6,7 @@ import {
 } from '@openargos/shared';
 import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import { useChronoStore } from '../chronolocation/useChronoStore';
+import { useMeasureStore } from '../measure/useMeasureStore';
 import { useWaybackStore } from '../wayback/useWaybackStore';
 
 const DEFAULT_DEBOUNCE_MS = 500;
@@ -76,6 +77,16 @@ export function hydrateStoresFromUrl(search: string): void {
       ...(parsed.waybackSwipe !== undefined ? { swipe: parsed.waybackSwipe } : {}),
     });
   }
+
+  if (parsed.measurePoints && parsed.measurePoints.length > 0) {
+    useMeasureStore.setState({
+      active: true,
+      points: parsed.measurePoints,
+    });
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      useWorkbenchStore.setState({ layerPanelOpen: false });
+    }
+  }
 }
 
 /** Snapshots the current application state into a Zod-validated `PermalinkState`. */
@@ -83,6 +94,7 @@ export function snapshotPermalinkState(): PermalinkState {
   const wb = useWorkbenchStore.getState();
   const chrono = useChronoStore.getState();
   const wayback = useWaybackStore.getState();
+  const measure = useMeasureStore.getState();
 
   const disabledLayers = Object.entries(wb.enabledLayers)
     .filter(([, enabled]) => enabled === false)
@@ -105,6 +117,9 @@ export function snapshotPermalinkState(): PermalinkState {
     waybackBefore: wayback.beforeReleaseNum,
     waybackAfter: wayback.afterReleaseNum,
     waybackSwipe: wayback.swipe,
+    ...(measure.active && measure.points.length > 0
+      ? { measurePoints: measure.points }
+      : {}),
   };
 }
 
@@ -163,12 +178,18 @@ export function usePermalinkSync(debounceMs = DEFAULT_DEBOUNCE_MS): void {
         schedule();
       }
     });
+    const unsubMeasure = useMeasureStore.subscribe((state, prev) => {
+      if (state.active !== prev.active || state.points !== prev.points) {
+        schedule();
+      }
+    });
 
     return () => {
       if (timer !== null) clearTimeout(timer);
       unsubWorkbench();
       unsubChrono();
       unsubWayback();
+      unsubMeasure();
     };
   }, [debounceMs]);
 }

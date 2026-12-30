@@ -95,4 +95,56 @@ describe('URL permalink schema, serialization, and defensive parsing', () => {
       waybackAfter: 48925,
     });
   });
+
+  it('round-trips geodesic measure points, ignores malformed points, and caps serialization safely', () => {
+    const points = [
+      { lon: -0.1276, lat: 51.5072 },
+      { lon: 2.3522, lat: 48.8566 },
+    ];
+    const query = serializePermalink({
+      mode: 'globe',
+      lon: 1,
+      lat: 50,
+      zoom: 6,
+      pitch: 0,
+      bearing: 0,
+      projection: 'globe',
+      buildings: true,
+      disabledLayers: [],
+      measurePoints: points,
+    });
+    expect(query).toContain('m=51.5072%2C-0.1276%3B48.8566%2C2.3522');
+    expect(parsePermalink(query).measurePoints).toEqual(points);
+
+    // Malformed & out-of-range pairs are skipped without losing valid sibling points
+    const mixed = parsePermalink(
+      '?lat=40&m=999,10;40.4168,-3.7038;bad;NaN,0;48.8566,2.3522',
+    );
+    expect(mixed.lat).toBe(40);
+    expect(mixed.measurePoints).toEqual([
+      { lat: 40.4168, lon: -3.7038 },
+      { lat: 48.8566, lon: 2.3522 },
+    ]);
+
+    // >24 points or non-finite values never throw on serializePermalink
+    const overflow = Array.from({ length: 40 }, (_, i) => ({
+      lat: i % 80,
+      lon: i % 160,
+    }));
+    const capped = parsePermalink(
+      serializePermalink({
+        mode: 'globe',
+        lon: 0,
+        lat: 0,
+        zoom: 4,
+        pitch: 0,
+        bearing: 0,
+        projection: 'globe',
+        buildings: true,
+        disabledLayers: [],
+        measurePoints: [{ lat: Number.NaN, lon: 0 }, ...overflow],
+      }),
+    );
+    expect(capped.measurePoints).toHaveLength(24);
+  });
 });

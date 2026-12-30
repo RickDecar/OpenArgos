@@ -150,7 +150,7 @@ export type FilterValues = z.infer<typeof filterValuesSchema>;
 /** Declarative rendering hints so new providers render automatically on the globe. */
 export const layerStyleHintSchema = z.object({
   color: z.string().min(1),
-  icon: z.enum(['plane', 'ship', 'camera', 'satellite', 'hazard', 'dot']),
+  icon: z.enum(['plane', 'ship', 'camera', 'satellite', 'hazard', 'flame', 'dot']),
   clusterable: z.boolean().optional(),
   rotateByHeading: z.boolean().optional(),
   showTrailOnSelect: z.boolean().optional(),

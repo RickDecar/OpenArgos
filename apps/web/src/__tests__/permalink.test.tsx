@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import { useChronoStore } from '../features/chronolocation/useChronoStore';
+import { useMeasureStore } from '../features/measure/useMeasureStore';
 import { useWaybackStore } from '../features/wayback/useWaybackStore';
 import {
   buildCurrentPermalinkUrl,
@@ -30,6 +31,7 @@ describe('URL permalink hydration and debounced history sync', () => {
       timeMs: Date.parse('2026-06-21T12:00:00.000Z'),
       objectHeightMeters: 20,
     });
+    useMeasureStore.setState({ active: false, points: [] });
     useWaybackStore.getState().reset();
   });
 
@@ -107,5 +109,31 @@ describe('URL permalink hydration and debounced history sync', () => {
 
     unmount();
     replaceSpy.mockRestore();
+  });
+
+  it('hydrates and syncs geodesic ruler points in the URL permalink and collapses layer panel on narrow viewports', () => {
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    useWorkbenchStore.setState({ layerPanelOpen: true });
+    hydrateStoresFromUrl('?mode=globe&lat=45&lon=1&z=5&m=51.5072,-0.1276;48.8566,2.3522');
+    Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true });
+
+    expect(useMeasureStore.getState().active).toBe(true);
+    expect(useWorkbenchStore.getState().layerPanelOpen).toBe(false);
+    expect(useMeasureStore.getState().points).toEqual([
+      { lat: 51.5072, lon: -0.1276 },
+      { lat: 48.8566, lon: 2.3522 },
+    ]);
+
+    expect(buildCurrentPermalinkUrl()).toContain(
+      'm=51.5072%2C-0.1276%3B48.8566%2C2.3522',
+    );
+
+    vi.useFakeTimers();
+    const { unmount } = render(<SyncHarness debounceMs={100} />);
+    useMeasureStore.getState().setActive(false);
+    vi.advanceTimersByTime(120);
+    expect(window.location.search).not.toContain('m=');
+    unmount();
   });
 });

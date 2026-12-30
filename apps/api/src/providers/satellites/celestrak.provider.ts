@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import {
   degreesLat,
@@ -15,6 +17,7 @@ import {
   type DataLayerProvider,
   type GeoEntityFeature,
   type ProviderContext,
+  type ProviderHealth,
   type TrailPoint,
 } from '@openargos/shared';
 import { readLimitedResponseBody } from '../../security/ssrf.js';
@@ -24,6 +27,8 @@ const PROVIDER_ID = 'celestrak-satellites';
 const BASE_URL = 'https://celestrak.org/NORAD/elements/gp.php';
 /** CelesTrak refreshes GP data every two hours and blocks clients that poll faster. */
 const ELEMENTS_TTL_MS = 2 * 60 * 60 * 1000;
+/** Older SGP4 element sets drift materially; never serve cached GP elements past 48 hours. */
+const MAX_ELEMENT_AGE_MS = 48 * 60 * 60 * 1000;
 const RETRY_AFTER_FAILURE_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
@@ -192,7 +197,14 @@ export interface CelestrakProviderOptions {
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   now?: () => number;
+  /** Optional path to persist downloaded GP elements across restarts within the 2h TTL. */
+  cachePath?: string;
 }
+
+const diskCacheSchema = z.object({
+  fetchedAt: z.number().finite().positive(),
+  records: z.array(ommRecordSchema),
+});
 
 /**
  * Satellite positions from public CelesTrak GP elements. Elements are downloaded at
@@ -204,11 +216,94 @@ export function createCelestrakSatellitesProvider(
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
   const now = options.now ?? (() => Date.now());
+  const cachePath = options.cachePath?.trim() || undefined;
 
   let elements: OmmRecord[] = [];
+  let elementsFetchedAt: number | null = null;
+  let staleAfterFailure = false;
   let nextDownloadAt = 0;
+  let diskCacheChecked = false;
   /** Element sets behind the current snapshot, keyed by entity id. */
   let propagated = new Map<string, OmmRecord>();
+
+  function formatElementAge(ageMs: number): string {
+    const hours = Math.max(1, Math.round(ageMs / (60 * 60 * 1000)));
+    return `${hours}h old`;
+  }
+
+  function adjustHealth(base: ProviderHealth): ProviderHealth {
+    if (
+      base.status === 'ok' &&
+      staleAfterFailure &&
+      elementsFetchedAt !== null &&
+      elements.length > 0
+    ) {
+      const ageLabel = formatElementAge(Math.max(0, now() - elementsFetchedAt));
+      return {
+        ...base,
+        status: 'degraded',
+        message: `CelesTrak refresh failed; serving cached GP elements (${ageLabel})`,
+      };
+    }
+    return base;
+  }
+
+  function loadDiskCache(ctx: ProviderContext): void {
+    if (!cachePath || diskCacheChecked) return;
+    diskCacheChecked = true;
+    try {
+      if (!fs.existsSync(cachePath)) return;
+      const raw = fs.readFileSync(cachePath, 'utf8');
+      const parsed = diskCacheSchema.safeParse(JSON.parse(raw));
+      if (!parsed.success || parsed.data.records.length === 0) {
+        ctx.logger.warn('Ignoring invalid CelesTrak disk cache file', { cachePath });
+        return;
+      }
+      const currentMs = now();
+      const ageMs = currentMs - parsed.data.fetchedAt;
+      if (parsed.data.fetchedAt > currentMs + 60_000 || ageMs > MAX_ELEMENT_AGE_MS) {
+        ctx.logger.warn('Discarding expired CelesTrak disk cache file', {
+          cachePath,
+          ageHours: Math.round(ageMs / (60 * 60 * 1000)),
+        });
+        return;
+      }
+      elements = parsed.data.records;
+      elementsFetchedAt = parsed.data.fetchedAt;
+      if (ageMs < ELEMENTS_TTL_MS) {
+        nextDownloadAt = parsed.data.fetchedAt + ELEMENTS_TTL_MS;
+      }
+    } catch (err) {
+      ctx.logger.warn('Could not read CelesTrak disk cache', {
+        cachePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  function saveDiskCache(
+    records: readonly OmmRecord[],
+    fetchedAt: number,
+    ctx: ProviderContext,
+  ): void {
+    if (!cachePath || records.length === 0) return;
+    const tmpPath = `${cachePath}.tmp-${process.pid}-${fetchedAt}`;
+    try {
+      fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+      fs.writeFileSync(tmpPath, JSON.stringify({ fetchedAt, records }), 'utf8');
+      fs.renameSync(tmpPath, cachePath);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+      ctx.logger.warn('Could not write CelesTrak disk cache', {
+        cachePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   async function downloadGroup(group: string, ctx: ProviderContext) {
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -223,7 +318,14 @@ export function createCelestrakSatellitesProvider(
   }
 
   async function refreshElements(ctx: ProviderContext): Promise<void> {
-    if (now() < nextDownloadAt) return;
+    loadDiskCache(ctx);
+    const beforeMs = now();
+    if (elementsFetchedAt !== null && beforeMs - elementsFetchedAt > MAX_ELEMENT_AGE_MS) {
+      elements = [];
+      elementsFetchedAt = null;
+      staleAfterFailure = false;
+    }
+    if (beforeMs < nextDownloadAt) return;
     const byId = new Map<number, OmmRecord>();
     let failures = 0;
     for (const [group, limit] of GROUPS) {
@@ -239,14 +341,30 @@ export function createCelestrakSatellitesProvider(
         });
       }
     }
-    // A partial or failed refresh keeps the previous elements for the missing objects.
-    if (failures > 0) {
+    const currentMs = now();
+    const hadFreshElements =
+      elements.length > 0 &&
+      elementsFetchedAt !== null &&
+      currentMs - elementsFetchedAt <= MAX_ELEMENT_AGE_MS;
+
+    // A partial or failed refresh keeps recent previous elements (<48 h), marked degraded.
+    if (failures > 0 && hadFreshElements) {
       for (const record of elements) {
         if (!byId.has(record.NORAD_CAT_ID)) byId.set(record.NORAD_CAT_ID, record);
       }
     }
     elements = [...byId.values()];
-    nextDownloadAt = now() + (failures > 0 ? RETRY_AFTER_FAILURE_MS : ELEMENTS_TTL_MS);
+    nextDownloadAt =
+      currentMs + (failures > 0 ? RETRY_AFTER_FAILURE_MS : ELEMENTS_TTL_MS);
+
+    if (failures === 0 && elements.length > 0) {
+      elementsFetchedAt = currentMs;
+      staleAfterFailure = false;
+      saveDiskCache(elements, currentMs, ctx);
+    } else if (failures > 0 && elements.length > 0) {
+      staleAfterFailure = true;
+      if (elementsFetchedAt === null) elementsFetchedAt = currentMs;
+    }
   }
 
   function propagateAll(records: readonly OmmRecord[], simulated: boolean) {
@@ -324,6 +442,18 @@ export function createCelestrakSatellitesProvider(
 
   return {
     ...provider,
+    async subscribe(onEvent, ctx) {
+      return provider.subscribe!((event) => {
+        onEvent(
+          event.type === 'health'
+            ? { type: 'health', health: adjustHealth(event.health) }
+            : event,
+        );
+      }, ctx);
+    },
+    async healthCheck() {
+      return adjustHealth(await provider.healthCheck());
+    },
     async fetchEntityDetail(entityId, ctx) {
       const feature = (await provider.fetchEntityDetail?.(entityId, ctx)) ?? null;
       const record = propagated.get(entityId);

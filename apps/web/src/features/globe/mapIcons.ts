@@ -54,6 +54,13 @@ const ICON_SVGS: Record<LayerStyleHint['icon'], string> = {
       <rect x="15" y="12" width="2" height="7" fill="#020617"/>
       <circle cx="16" cy="22" r="1.4" fill="#020617"/>
     </svg>`,
+  flame: `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+      <path d="M16 3 C20 9 25 13 25 19.5 C25 24.8 21 28.5 16 28.5 C11 28.5 7 24.8 7 19.5 C7 15.2 9.6 12.1 12.2 9.5 C12.5 12.2 13.7 13.6 14.9 14.2 C14.5 10.6 14.9 6.6 16 3 Z"
+        fill="#fb923c" stroke="#020617" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M16 14.5 C18.2 17.5 19.8 19.4 19.8 22 C19.8 24.3 18.1 26 16 26 C13.9 26 12.2 24.3 12.2 22 C12.2 19.6 14 17.6 16 14.5 Z"
+        fill="#fef08a"/>
+    </svg>`,
   dot: `
     <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
       <circle cx="16" cy="16" r="8" fill="#38bdf8" stroke="#020617" stroke-width="2"/>

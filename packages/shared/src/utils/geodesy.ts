@@ -53,6 +53,48 @@ export function unwrapLongitudes(points: readonly LonLat[]): Array<[number, numb
   });
 }
 
+/**
+ * Splits a WGS84 polyline into RFC 7946 §3.1.9 antimeridian-safe coordinate rings
+ * so every segment stays within `[-180, 180]` and never jumps more than 180° longitude.
+ */
+export function splitAntimeridianLine(
+  points: readonly LonLat[],
+): Array<Array<[number, number]>> {
+  if (points.length === 0) return [];
+  const first = points[0]!;
+  const lines: Array<Array<[number, number]>> = [];
+  let current: Array<[number, number]> = [[first.lon, first.lat]];
+
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const dLon = b.lon - a.lon;
+
+    if (Math.abs(dLon) <= 180) {
+      current.push([b.lon, b.lat]);
+      continue;
+    }
+
+    // Crosses the ±180° antimeridian: split cleanly at the exact crossing latitude.
+    const exitLon = a.lon >= 0 ? 180 : -180;
+    const entryLon = -exitLon;
+    const unwrappedB = b.lon + (a.lon >= 0 ? 360 : -360);
+    const denom = unwrappedB - a.lon;
+    const t = denom === 0 ? 0.5 : (exitLon - a.lon) / denom;
+    const crossLat = Number((a.lat + t * (b.lat - a.lat)).toFixed(6));
+
+    current.push([exitLon, crossLat]);
+    lines.push(current);
+    current = [
+      [entryLon, crossLat],
+      [b.lon, b.lat],
+    ];
+  }
+
+  lines.push(current);
+  return lines;
+}
+
 /** Samples the great-circle arc between two points, endpoints included. */
 export function greatCirclePoints(a: LonLat, b: LonLat, segments = 64): LonLat[] {
   const delta = centralAngle(a, b);

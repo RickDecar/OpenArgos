@@ -234,6 +234,26 @@ describe('TelemetryWsHub security, bbox filtering, and graceful shutdown', () =>
     ws.close();
   });
 
+  it('negotiates permessage-deflate compression by default while delivering snapshots cleanly', async () => {
+    const { url } = await bootHub();
+    const ws = new WebSocket(url, {
+      headers: { origin: 'http://localhost:5173' },
+      perMessageDeflate: true,
+    });
+
+    const negotiated = await new Promise<string>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('WS deflate timeout')), 4000);
+      ws.on('open', () => {
+        clearTimeout(timeout);
+        resolve(ws.extensions);
+      });
+      ws.on('error', reject);
+    });
+
+    expect(negotiated).toContain('permessage-deflate');
+    ws.close();
+  });
+
   it('rejects oversized frames exceeding maxPayloadBytes', async () => {
     const { url } = await bootHub();
     const ws = new WebSocket(url);

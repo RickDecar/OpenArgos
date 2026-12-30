@@ -295,7 +295,7 @@ export function LayerPanel() {
   return (
     <aside
       aria-label="OSINT Layers Panel"
-      className="pointer-events-auto flex max-h-[calc(100vh-9.5rem)] w-80 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/88 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto flex max-h-[calc(100vh-14.5rem)] md:max-h-[calc(100vh-11rem)] w-80 flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/88 shadow-2xl backdrop-blur-md"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-800/80 px-3.5 py-2.5">

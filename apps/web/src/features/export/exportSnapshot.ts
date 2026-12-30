@@ -55,7 +55,16 @@ function wrapTextLines(
   const pushWrapped = (segment: string) => {
     const words = segment.split(' ');
     let line = '';
-    for (const word of words) {
+    for (let word of words) {
+      // A URL longer than a whole line is split so no part of it is lost.
+      while (ctx.measureText(word).width > maxWidth && word.length > 1) {
+        let cut = word.length - 1;
+        while (cut > 1 && ctx.measureText(word.slice(0, cut)).width > maxWidth) cut--;
+        if (line) lines.push(line);
+        lines.push(word.slice(0, cut));
+        line = '';
+        word = word.slice(cut);
+      }
       const candidate = line ? `${line} ${word}` : word;
       if (line && ctx.measureText(candidate).width > maxWidth) {
         lines.push(line);
@@ -98,8 +107,9 @@ function drawAttributionFooter(
   ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   const maxWidth = Math.max(120, width - 24);
   const attrLines = wrapTextLines(ctx, attributionLine, maxWidth);
+  const statusLines = wrapTextLines(ctx, statusLine, maxWidth);
   const lineHeight = 16;
-  const barH = 12 + (1 + attrLines.length) * lineHeight;
+  const barH = 12 + (statusLines.length + attrLines.length) * lineHeight;
   const barTop = Math.max(0, height - barH);
 
   ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
@@ -109,11 +119,14 @@ function drawAttributionFooter(
 
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(statusLine, 12, barTop + 6 + lineHeight / 2);
+  statusLines.forEach((line, idx) => {
+    ctx.fillText(line, 12, barTop + 6 + idx * lineHeight + lineHeight / 2);
+  });
 
   ctx.fillStyle = '#94a3b8';
   attrLines.forEach((line, idx) => {
-    ctx.fillText(line, 12, barTop + 6 + (idx + 1) * lineHeight + lineHeight / 2);
+    const row = statusLines.length + idx;
+    ctx.fillText(line, 12, barTop + 6 + row * lineHeight + lineHeight / 2);
   });
   ctx.restore();
 }

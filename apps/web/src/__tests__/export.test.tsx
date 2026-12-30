@@ -312,7 +312,7 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(drawImage).toHaveBeenCalledWith(globeCanvas, 0, 0, 800, 600);
 
     const renderedText = fillText.mock.calls.map((c) => String(c[0])).join(' | ');
-    expect(renderedText).toContain('OPENARGOS v1.6.0');
+    expect(renderedText).toContain('OPENARGOS v2.0.0');
     expect(renderedText).toContain('MIXED DATA');
     expect(renderedText).toContain('ADSB.lol / OpenSky');
     expect(renderedText).toContain('AIS Maritime [SIMULATED DEMO]');
@@ -330,6 +330,19 @@ describe('GeoJSON and PNG snapshot exports', () => {
     expect(terrainText).toContain(
       'https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     );
+    // In a phone-width snapshot no line may overflow, and the URL stays whole.
+    globeCanvas.width = 390;
+    fillText.mockClear();
+    await captureViewportSnapshot(new Date('2026-12-29T12:00:00.000Z'));
+    const narrow = fillText.mock.calls
+      .filter((c) => c[1] === 12)
+      .map((c) => String(c[0]));
+    expect(narrow.filter((line) => mockCtx.measureText(line).width > 366)).toEqual([]);
+    expect(narrow.join('')).toContain(
+      'https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+    );
+    expect(narrow.join(' ')).toContain('2026-12-29T12:00:00Z');
+    globeCanvas.width = 800;
     useWorkbenchStore.setState({ terrain3dEnabled: false });
 
     // 2. Wayback split-screen snapshot

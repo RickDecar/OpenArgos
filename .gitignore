@@ -21,6 +21,9 @@ Thumbs.db
 
 # Coverage & IDE
 coverage/
+test-results/
+playwright-report/
+blob-report/
 .vscode/*
 !.vscode/extensions.json
 .idea/

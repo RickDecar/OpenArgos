@@ -4,3 +4,5 @@ coverage
 pnpm-lock.yaml
 *.txt
 *.log
+test-results
+playwright-report

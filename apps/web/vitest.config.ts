@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Role queries over the full panel can pass 5 s on a cold or slow machine.
+    testTimeout: 20_000,
     setupFiles: ['./src/test/setup.ts'],
   },
 });

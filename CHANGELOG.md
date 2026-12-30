@@ -2,6 +2,19 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [2.0.0] - 2026-12-30
+
+### Added
+
+- **End-to-end suite (`pnpm test:e2e`):** Playwright tests for boot, layers, clustering, modes, search, measure, annotations, shortcuts, language, camera feed, exports and responsive layout, with all external requests stubbed.
+- **CI job** running the suite, uploading the report and traces only on failure.
+
+### Fixed
+
+- The basemap credit is no longer covered by the coordinate readout or the terrain chip.
+- Long URLs and the status line wrap in narrow PNG snapshots.
+- Unit tests that query the full panel no longer time out on slow machines.
+
 ## [1.6.0] - 2026-12-30
 
 ### Added

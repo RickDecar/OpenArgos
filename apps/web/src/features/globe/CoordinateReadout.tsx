@@ -17,7 +17,10 @@ export const CoordinateReadout = memo(function CoordinateReadout() {
   const showTerrainCredit = terrain3dEnabled && activeMode === 'globe';
 
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-1.5">
+    <div
+      // Stays above the basemap credit, which grows with the terrain sources.
+      className={`pointer-events-none absolute bottom-[5.25rem] left-3 z-20 flex flex-col items-start gap-1.5 ${showTerrainCredit ? 'md:bottom-11' : 'md:bottom-3'}`}
+    >
       {showTerrainCredit && (
         <a
           href={TERRAIN_ATTRIBUTION_URL}

@@ -1,4 +1,4 @@
-# OpenArgos `v1.6.0`
+# OpenArgos `v2.0.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -98,6 +98,17 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 
 ---
 
+## End-to-end tests
+
+The suite in `e2e/` drives the production build against the BFF in `DEMO_MODE`. Every external request (basemap, imagery, elevation) is answered locally, so it runs offline.
+
+```bash
+pnpm exec playwright install chromium   # once
+pnpm test:e2e                           # build, start both servers, run
+```
+
+Ports 4000 and 5173 must be free (stop `pnpm dev` first). Rendering uses software WebGL, as in CI; set `E2E_GPU=1` to use the local GPU, which is much faster on modest machines. After a failed CI run, the report and traces are attached as the `playwright-report` artifact. `pnpm test` remains the fast unit suite.
+
 ## Roadmap
 
 - **Milestone 1 (Completed):** Monorepo scaffolding, MapLibre GL JS v5 dark 3D globe + 3D buildings, Hono BFF + WebSocket hub, `DataLayerProvider` architecture, realistic `DEMO_MODE=true` telemetry (ADS-B aviation, AIS maritime, public cameras), layer controls, and entity inspector.
@@ -110,7 +121,7 @@ Every data source implements the decoupled `DataLayerProvider` interface in `pac
 - **Milestone 8 (v1.4.0):** Satellite 48h expiration snapshot cleanup (`StaleDataExpiredError`), geodesic ruler 24-point limit indicator, Node 24-native GitHub Actions CI, and tag-triggered GHCR container publishing (`release.yml`).
 - **Milestone 9 (v1.5.0 / v1.5.1):** Analyst annotations & Areas of Interest (AOI), client-side geofencing alerts, Wayback _Fade_/_Blink_ modes, and the NOAA aurora forecast layer.
 - **Milestone 10 (v1.6.0):** Optional open 3D DEM terrain (AWS Terrarium), dynamic clustering for dense live feeds, keyboard shortcuts + help dialog, and ES/EN localization.
-- **Milestone 11 (Planned — v2.0.0):** Automated Playwright end-to-end test suite (`pnpm test:e2e`) integrated into GitHub Actions CI.
+- **Milestone 11 (v2.0.0):** Playwright end-to-end suite (`pnpm test:e2e`) running in GitHub Actions CI.
 
 ---
 

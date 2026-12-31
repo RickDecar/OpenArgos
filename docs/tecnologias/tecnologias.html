@@ -1,0 +1,1348 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>OpenArgos v2.4.0 — Tecnologías y metodologías</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 17mm;
+      }
+      body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 10.2pt;
+        line-height: 1.45;
+        color: #16202c;
+        margin: 0;
+      }
+      h1 {
+        font-size: 32pt;
+        margin: 0;
+      }
+      h2 {
+        font-size: 16pt;
+        color: #0b5c8a;
+        border-bottom: 2px solid #0b5c8a;
+        padding-bottom: 3px;
+        margin: 22px 0 9px;
+        break-after: avoid;
+      }
+      h3 {
+        font-size: 11.5pt;
+        color: #0f2e44;
+        margin: 12px 0 4px;
+        break-after: avoid;
+      }
+      .pagina {
+        break-before: page;
+      }
+      .pagina > h2:first-child {
+        margin-top: 0;
+      }
+      p {
+        margin: 5px 0;
+      }
+      ul,
+      ol {
+        margin: 5px 0;
+        padding-left: 19px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 7px 0;
+        font-size: 8.9pt;
+      }
+      th,
+      td {
+        border: 1px solid #c4d2dd;
+        padding: 3px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #e7f0f6;
+      }
+      tr,
+      .junta {
+        break-inside: avoid;
+      }
+      #s9 {
+        font-size: 9.5pt;
+        line-height: 1.35;
+      }
+      #s9 h2 {
+        margin-bottom: 6px;
+      }
+      #s9 h3 {
+        margin-top: 8px;
+      }
+      #s9 ul {
+        margin: 3px 0;
+      }
+      #anexo td,
+      #anexo th {
+        padding: 1px 6px;
+        line-height: 1.3;
+      }
+      code {
+        font-family: Consolas, monospace;
+        font-size: 8.9pt;
+        background: #eef2f5;
+        border-radius: 3px;
+        padding: 0 2px;
+      }
+      pre {
+        background: #0f1a2a;
+        color: #dbe7f3;
+        padding: 8px 10px;
+        border-radius: 5px;
+        font-size: 8.4pt;
+        line-height: 1.35;
+        break-inside: avoid;
+      }
+      .nota {
+        border-left: 4px solid #d08a00;
+        background: #fff6e2;
+        padding: 5px 10px;
+        margin: 8px 0;
+        break-inside: avoid;
+      }
+      .portada {
+        height: 255mm;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .portada .sub {
+        font-size: 15pt;
+        color: #0b5c8a;
+        margin: 6px 0 22px;
+      }
+      .indice a {
+        display: block;
+        color: #16202c;
+        text-decoration: none;
+        border-bottom: 1px dotted #9fb0bf;
+        padding: 6px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="portada">
+      <h1>OpenArgos</h1>
+      <div class="sub">Tecnologías, librerías y metodologías · versión 2.4.0</div>
+      <p>
+        Documento técnico para quien se incorpora al desarrollo o evalúa el proyecto: con
+        qué está construido, para qué se usa cada pieza, cómo se prueba y cómo se ha
+        trabajado.
+      </p>
+      <p>
+        Las versiones son las declaradas en cada <code>package.json</code> y las
+        instaladas según <code>pnpm-lock.yaml</code> (commit <code>56006f1</code>).
+      </p>
+      <p>Edición: diciembre de 2026 · Código bajo licencia MIT.</p>
+    </div>
+
+    <div class="pagina">
+      <h2>Índice</h2>
+      <div class="indice">
+        <a href="#s1">1. Arquitectura general</a>
+        <a href="#s2">2. Lenguaje y herramientas base</a>
+        <a href="#s3">3. Aplicación web</a>
+        <a href="#s4">4. Servidor (BFF)</a>
+        <a href="#s5">5. Paquete compartido</a>
+        <a href="#s6">6. Datos y servicios externos</a>
+        <a href="#s7">7. Patrones y algoritmos</a>
+        <a href="#s8">8. Seguridad y ética</a>
+        <a href="#s9">9. Metodología de pruebas</a>
+        <a href="#s10">10. Calidad, empaquetado y entrega</a>
+        <a href="#s11">11. Metodología de trabajo</a>
+        <a href="#anexo">Anexo. Dependencias, licencias y comandos</a>
+      </div>
+    </div>
+
+    <div class="pagina" id="s1">
+      <h2>1. Arquitectura general</h2>
+      <p>
+        OpenArgos es un <strong>monorepo de pnpm</strong> con tres paquetes. La web nunca
+        llama directamente a las fuentes de telemetría: pasa por un servidor intermedio
+        (<em>Backend for Frontend</em>, BFF) que resuelve CORS, caché, límites de uso y
+        normalización.
+      </p>
+      <pre>
+ Navegador  apps/web                    Servidor  apps/api                 Fuentes abiertas
+ React · Zustand · MapLibre             Hono · ws                          ADS-B, AIS, USGS,
+        │  HTTP  /api/*  ─────────────▶ rutas, límites, caché ───────────▶ NASA, NOAA, CelesTrak,
+        │  WebSocket /ws ◀───────────── hub de telemetría ◀── proveedores  Overpass, Nominatim
+        │
+        └── teselas de mapa, terreno e imágenes históricas: directas desde el navegador
+                        │
+              packages/shared: esquemas Zod, contrato DataLayerProvider, protocolo WS</pre>
+      <table>
+        <thead>
+          <tr>
+            <th>Paquete</th>
+            <th>Responsabilidad</th>
+            <th>Puede importar</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>apps/web</code></td>
+            <td>Interfaz, mapa, herramientas de análisis</td>
+            <td>Solo <code>shared</code></td>
+          </tr>
+          <tr>
+            <td><code>apps/api</code></td>
+            <td>Proveedores de datos, API REST, WebSocket</td>
+            <td>Solo <code>shared</code></td>
+          </tr>
+          <tr>
+            <td><code>packages/shared</code></td>
+            <td>Tipos, validación, geodesia</td>
+            <td>Nada de React, MapLibre ni APIs de Node</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Resolución sin compilación previa</h3>
+      <p>
+        <code>packages/shared/package.json</code> declara una condición de exportación
+        propia, <code>openargos-source</code>, que apunta a <code>src/index.ts</code>. La
+        API la usa con <code>tsx watch --conditions=openargos-source</code>; la web y
+        Vitest usan un alias equivalente, y TypeScript la entrada <code>types</code>. Así
+        desarrollo, tipos y pruebas funcionan en una copia recién clonada, sin construir
+        antes el paquete compartido. En producción se usa <code>dist/</code>.
+      </p>
+      <h3>Flujo de la telemetría</h3>
+      <ol>
+        <li>Cada proveedor obtiene o simula datos y los normaliza a GeoJSON.</li>
+        <li>
+          El hub envía el catálogo al conectar y, según las suscripciones, instantáneas y
+          cambios, recortados por área y filtros de cada cliente.
+        </li>
+        <li>
+          La web actualiza las fuentes de MapLibre desde el almacén de Zustand, sin volver
+          a renderizar React en cada mensaje.
+        </li>
+      </ol>
+      <p>
+        Mensajes del protocolo: del cliente <code>subscribe</code>,
+        <code>unsubscribe</code> y <code>ping</code>; del servidor
+        <code>layers:catalog</code>, <code>layer:snapshot</code>,
+        <code>layer:upsert</code>, <code>layer:remove</code>, <code>layer:health</code>,
+        <code>pong</code> y <code>error</code>.
+      </p>
+    </div>
+
+    <div id="s2">
+      <h2>2. Lenguaje y herramientas base</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Tecnología</th>
+            <th>Versión</th>
+            <th>Uso en el proyecto</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>TypeScript</td>
+            <td>5.9.3</td>
+            <td>
+              Todo el código, con <code>strict</code>,
+              <code>noUncheckedIndexedAccess</code>, <code>noUnusedLocals</code>,
+              <code>noUnusedParameters</code> y
+              <code>noFallthroughCasesInSwitch</code> (<code>tsconfig.base.json</code>)
+            </td>
+          </tr>
+          <tr>
+            <td>Node.js</td>
+            <td>≥ 20; CI e imágenes en 22</td>
+            <td>Ejecución del BFF y de las herramientas</td>
+          </tr>
+          <tr>
+            <td>pnpm</td>
+            <td>12.31.0 (fijado)</td>
+            <td>Espacios de trabajo y aislamiento estricto de dependencias</td>
+          </tr>
+          <tr>
+            <td>tsx</td>
+            <td>4.23.16</td>
+            <td>Ejecución de TypeScript en desarrollo con recarga</td>
+          </tr>
+          <tr>
+            <td>Vite</td>
+            <td>6.4.6</td>
+            <td>Servidor de desarrollo y compilación de la web</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        El objetivo de compilación es <code>ES2022</code> con módulos ES y resolución
+        <code>Bundler</code>. La API y el paquete compartido se compilan con
+        <code>tsc</code>; la web comprueba tipos con <code>tsc --noEmit</code> y empaqueta
+        con Vite.
+      </p>
+    </div>
+
+    <div class="pagina" id="s3">
+      <h2>3. Aplicación web</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Librería</th>
+            <th>Versión</th>
+            <th>Para qué se usa aquí</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>React / React DOM</td>
+            <td>19.3.1</td>
+            <td>
+              Interfaz, organizada por funcionalidades en <code>src/features/</code>
+            </td>
+          </tr>
+          <tr>
+            <td>Zustand</td>
+            <td>5.1.1</td>
+            <td>
+              Estado ligero por áreas (mapa, regla, anotaciones, línea temporal,
+              workspace, idioma)
+            </td>
+          </tr>
+          <tr>
+            <td>Tailwind CSS</td>
+            <td>4.3.5</td>
+            <td>Tema oscuro táctico, mediante <code>@tailwindcss/vite</code></td>
+          </tr>
+          <tr>
+            <td>MapLibre GL JS</td>
+            <td>5.24.2</td>
+            <td>Globo y mapa plano con WebGL, edificios 3D, terreno, agrupación</td>
+          </tr>
+          <tr>
+            <td>SunCalc</td>
+            <td>1.9.0</td>
+            <td>Posición del sol, amanecer, mediodía y atardecer</td>
+          </tr>
+          <tr>
+            <td>hls.js</td>
+            <td>1.7.5</td>
+            <td>Vídeo HLS de cámaras, cargado solo cuando hace falta</td>
+          </tr>
+          <tr>
+            <td>lucide-react</td>
+            <td>0.487.0</td>
+            <td>Iconos</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        MapLibre y la pila de datos abiertos responden a un principio del proyecto
+        (<code>CLAUDE.md</code>): evitar dependencias de pago o con token.
+      </p>
+      <h3>APIs del navegador</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>API</th>
+            <th>Uso</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>WebGL</td>
+            <td>Renderizado del mapa (en CI, por software con SwiftShader)</td>
+          </tr>
+          <tr>
+            <td>Canvas 2D</td>
+            <td>
+              Composición del PNG con hora, coordenadas y atribuciones
+              (<code>exportSnapshot.ts</code>)
+            </td>
+          </tr>
+          <tr>
+            <td>WebSocket</td>
+            <td>Telemetría, con reconexión automática cada 2,5 s</td>
+          </tr>
+          <tr>
+            <td>Service Worker y manifiesto</td>
+            <td>Aplicación instalable y arranque sin red</td>
+          </tr>
+          <tr>
+            <td><code>DOMParser</code></td>
+            <td>Lectura de KML y GPX importados</td>
+          </tr>
+          <tr>
+            <td><code>localStorage</code></td>
+            <td>Anotaciones y sesiones</td>
+          </tr>
+          <tr>
+            <td><code>Float64Array</code> / <code>Uint8Array</code></td>
+            <td>Historial de trayectorias compacto</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Internacionalización</h3>
+      <p>
+        Español e inglés con una implementación propia sin librerías externas
+        (<code>src/i18n/</code>): un diccionario tipado y un almacén de idioma. Las capas
+        de terceros sin traducción muestran el texto de su descriptor.
+      </p>
+      <h3>Rendimiento y empaquetado</h3>
+      <ul>
+        <li>
+          <code>manualChunks</code> separa en bloques propios MapLibre, React/Zustand,
+          Zod, los iconos y SunCalc.
+        </li>
+        <li>
+          <code>React.lazy</code> e <code>import()</code> dinámico difieren paneles, capas
+          superpuestas del mapa, <code>hls.js</code> y la exportación.
+        </li>
+        <li>
+          El complemento propio de Vite <code>openargosPwaPrecachePlugin()</code> escribe
+          en <code>dist/sw.js</code> la lista de archivos a guardar (todos los JS y CSS
+          salvo <code>hls</code>) y un nombre de caché con hash SHA-256 de la compilación.
+        </li>
+      </ul>
+    </div>
+
+    <div class="pagina" id="s4">
+      <h2>4. Servidor (BFF)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Librería</th>
+            <th>Versión</th>
+            <th>Para qué se usa aquí</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Hono</td>
+            <td>4.13.28</td>
+            <td>API REST sobre estándares web (<code>app.ts</code>)</td>
+          </tr>
+          <tr>
+            <td><code>@hono/node-server</code></td>
+            <td>1.19.20</td>
+            <td>
+              Adaptador a Node HTTP; comparte servidor con el WebSocket y permite apagado
+              ordenado
+            </td>
+          </tr>
+          <tr>
+            <td>ws</td>
+            <td>8.23.4</td>
+            <td>
+              Hub de telemetría en <code>/ws</code> con compresión
+              <code>permessage-deflate</code>
+            </td>
+          </tr>
+          <tr>
+            <td>Zod</td>
+            <td>3.25.76</td>
+            <td>Validación de variables de entorno, mensajes y respuestas externas</td>
+          </tr>
+          <tr>
+            <td>satellite.js</td>
+            <td>7.2.0</td>
+            <td>Propagación orbital SGP4</td>
+          </tr>
+          <tr>
+            <td>dotenv</td>
+            <td>16.6.1</td>
+            <td>Lectura del <code>.env</code> de la raíz</td>
+          </tr>
+          <tr>
+            <td><code>node:crypto</code></td>
+            <td>Node</td>
+            <td>Comparación en tiempo constante de <code>METRICS_TOKEN</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Organización</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Carpeta</th>
+            <th>Contenido</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>providers/</code></td>
+            <td>Una carpeta por fuente y el registro</td>
+          </tr>
+          <tr>
+            <td><code>services/</code></td>
+            <td>Geocodificación y catálogo Wayback</td>
+          </tr>
+          <tr>
+            <td><code>cache/</code></td>
+            <td>Caché TTL en memoria, acotada y con purga</td>
+          </tr>
+          <tr>
+            <td><code>security/</code></td>
+            <td>Protección SSRF y descarga segura</td>
+          </tr>
+          <tr>
+            <td><code>middleware/</code></td>
+            <td>Limitación de peticiones por IP</td>
+          </tr>
+          <tr>
+            <td><code>observability/</code></td>
+            <td>Métricas en formato de texto de Prometheus 0.0.4 y JSON</td>
+          </tr>
+          <tr>
+            <td><code>ws/</code></td>
+            <td>
+              Hub: orígenes permitidos, topes de tamaño y ritmo, recorte por cliente
+            </td>
+          </tr>
+          <tr>
+            <td><code>config/</code></td>
+            <td>Variables de entorno validadas al arrancar</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Rutas principales: <code>/api/health</code>, <code>/api/layers</code> (catálogo,
+        instantáneas y entidades), <code>/api/geocode</code>,
+        <code>/api/wayback/releases</code>, el proxy de imágenes de cámaras y
+        <code>/api/metrics</code>.
+      </p>
+    </div>
+
+    <div id="s5">
+      <h2>5. Paquete compartido</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Módulo</th>
+            <th>Contenido</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>schemas/</code></td>
+            <td>
+              Entidad GeoJSON, permalinks, anotaciones, geocodificación, Wayback y
+              sesiones
+            </td>
+          </tr>
+          <tr>
+            <td><code>providers/contract.ts</code></td>
+            <td>Interfaz <code>DataLayerProvider</code> que cumple toda fuente</td>
+          </tr>
+          <tr>
+            <td><code>providers/sdk.ts</code></td>
+            <td>
+              <code>createPollingProvider</code>, para añadir fuentes sin tocar la web
+            </td>
+          </tr>
+          <tr>
+            <td><code>protocol/ws.ts</code></td>
+            <td>Mensajes del WebSocket</td>
+          </tr>
+          <tr>
+            <td><code>utils/</code></td>
+            <td>
+              Geodesia, geocercas, filtros, coordenadas, importación de capas y línea
+              temporal
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Zod es la fuente única de verdad: de cada esquema se derivan el tipo de TypeScript
+        y la validación en tiempo de ejecución, a ambos lados.
+      </p>
+    </div>
+
+    <div class="pagina" id="s6">
+      <h2>6. Datos y servicios externos</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Fuente</th>
+            <th>Uso</th>
+            <th>Licencia o condición</th>
+            <th>Refresco</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>ADSB.lol / OpenSky Network</td>
+            <td>Aviación</td>
+            <td>ODbL / CC-BY-SA</td>
+            <td>10 s</td>
+          </tr>
+          <tr>
+            <td>AISStream.io</td>
+            <td>Buques</td>
+            <td>Clave gratuita; alimentación comunitaria</td>
+            <td>Continuo</td>
+          </tr>
+          <tr>
+            <td>Directorio de cámaras</td>
+            <td>Cámaras públicas</td>
+            <td>Dominio público o abiertas</td>
+            <td>Por cámara</td>
+          </tr>
+          <tr>
+            <td>CelesTrak</td>
+            <td>Elementos orbitales</td>
+            <td>Uso público con descarga moderada</td>
+            <td>2 h</td>
+          </tr>
+          <tr>
+            <td>USGS</td>
+            <td>Terremotos</td>
+            <td>Dominio público</td>
+            <td>60 s</td>
+          </tr>
+          <tr>
+            <td>NASA EONET</td>
+            <td>Eventos naturales</td>
+            <td>Dominio público</td>
+            <td>5 min</td>
+          </tr>
+          <tr>
+            <td>NOAA SWPC</td>
+            <td>Previsión de auroras</td>
+            <td>Dominio público</td>
+            <td>10 min</td>
+          </tr>
+          <tr>
+            <td>OpenStreetMap (Overpass)</td>
+            <td>Cables submarinos</td>
+            <td>ODbL 1.0</td>
+            <td>6 h</td>
+          </tr>
+          <tr>
+            <td>OpenStreetMap (Nominatim)</td>
+            <td>Búsqueda de lugares</td>
+            <td>ODbL; máx. 1 petición/s</td>
+            <td>Bajo demanda, con caché</td>
+          </tr>
+          <tr>
+            <td>OpenFreeMap / OpenMapTiles</td>
+            <td>Mapa base y edificios</td>
+            <td>Atribución; datos ODbL</td>
+            <td>Navegador</td>
+          </tr>
+          <tr>
+            <td>AWS Terrain Tiles (Mapzen Joerd)</td>
+            <td>Relieve</td>
+            <td>Atribución a múltiples fuentes</td>
+            <td>Navegador</td>
+          </tr>
+          <tr>
+            <td>Esri World Imagery Wayback</td>
+            <td>Imágenes históricas</td>
+            <td>Condiciones y atribución de Esri</td>
+            <td>Navegador</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Las fuentes de telemetría tienen simulador o datos de muestra para
+        <code>DEMO_MODE=true</code>, que es el valor por defecto: el proyecto arranca sin
+        claves.
+      </p>
+    </div>
+
+    <div id="s7">
+      <h2>7. Patrones y algoritmos</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Patrón o técnica</th>
+            <th>Cómo se aplica</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Arquitectura de proveedores</td>
+            <td>
+              Cada fuente implementa el mismo contrato y se registra; la web se adapta al
+              descriptor (filtros, atribución, estado)
+            </td>
+          </tr>
+          <tr>
+            <td>Offline primero</td>
+            <td>Simuladores, catálogos incluidos y cálculos en el navegador</td>
+          </tr>
+          <tr>
+            <td>Honestidad del dato</td>
+            <td>
+              Estado <code>demo</code> visible, avisos en exportaciones y cobertura
+              temporal real
+            </td>
+          </tr>
+          <tr>
+            <td>Degradación controlada</td>
+            <td>
+              Reintentos espaciados, respeto de <code>Retry-After</code> en cables,
+              caducidad de datos antiguos
+            </td>
+          </tr>
+          <tr>
+            <td>Geodesia</td>
+            <td>
+              Distancia de círculo máximo, rumbo, proyección de sombras y corte en el
+              antimeridiano
+            </td>
+          </tr>
+          <tr>
+            <td>Geocercas</td>
+            <td>Punto dentro de polígono, con referencia inicial silenciosa</td>
+          </tr>
+          <tr>
+            <td>Historial acotado</td>
+            <td>
+              Hasta 10 000 entidades y 64 muestras, con adelgazamiento adaptativo y marcas
+              de hueco
+            </td>
+          </tr>
+          <tr>
+            <td>Interpolación</td>
+            <td>No se interpola a través de huecos reales de más de 15 minutos</td>
+          </tr>
+          <tr>
+            <td>Limitación de peticiones</td>
+            <td>Ventana fija por IP, con un máximo de 10 000 cubetas en memoria</td>
+          </tr>
+          <tr>
+            <td>Caché de la PWA</td>
+            <td>
+              Precarga por compilación; iconos con revalidación; nunca intercepta
+              <code>/api/*</code>, <code>/ws</code> ni terceros
+            </td>
+          </tr>
+          <tr>
+            <td>Estado en la URL</td>
+            <td>Permalinks validados y escritos con retardo; lo inválido se ignora</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagina" id="s8">
+      <h2>8. Seguridad y ética</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Riesgo</th>
+            <th>Medida</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>SSRF a través del proxy de cámaras</td>
+            <td>
+              Solo HTTPS (HTTP si se permite expresamente), sin credenciales en la URL,
+              bloqueo de rangos privados y nombres internos, IP fijada tras la resolución
+              DNS (evita <em>DNS rebinding</em>), cada redirección revalidada, tope de
+              tiempo y de bytes
+            </td>
+          </tr>
+          <tr>
+            <td>Datos externos mal formados</td>
+            <td>Validación con Zod en cada frontera</td>
+          </tr>
+          <tr>
+            <td>Abuso de la API</td>
+            <td>
+              Límite HTTP por IP; límites de conexiones, mensajes y tamaño en WebSocket
+            </td>
+          </tr>
+          <tr>
+            <td>Suplantación de IP</td>
+            <td>
+              <code>X-Forwarded-For</code> solo se cree con <code>TRUST_PROXY=true</code>,
+              y se toma el último salto
+            </td>
+          </tr>
+          <tr>
+            <td>Inyección en el navegador</td>
+            <td>
+              CSP y cabeceras de seguridad en Caddy; nunca se inserta HTML de terceros
+            </td>
+          </tr>
+          <tr>
+            <td>Archivos importados hostiles</td>
+            <td>
+              Topes de tamaño, elementos, vértices y profundidad; protección contra XXE,
+              XSS y contaminación de prototipos
+            </td>
+          </tr>
+          <tr>
+            <td>Exposición de métricas</td>
+            <td>403 en el proxy, token opcional y puerto interno en producción</td>
+          </tr>
+          <tr>
+            <td>Secretos</td>
+            <td>
+              <code>.env</code> fuera del repositorio; todo documentado en
+              <code>.env.example</code>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Principio ético no negociable: solo datos públicos y abiertos, con atribución y
+        licencia declaradas; nada de fuentes privadas, filtradas o que exijan saltarse
+        controles de acceso.
+      </p>
+      <div class="nota">
+        La aplicación no tiene cuentas de usuario ni autenticación. Protegerla en internet
+        corresponde al operador.
+      </div>
+    </div>
+
+    <div class="pagina" id="s9">
+      <h2>9. Metodología de pruebas</h2>
+      <h3>Niveles</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Nivel</th>
+            <th>Herramientas</th>
+            <th>Qué comprueba</th>
+            <th>Volumen</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Estático</td>
+            <td>TypeScript, ESLint, Prettier</td>
+            <td>
+              Tipos (incluidas las pruebas E2E, con <code>e2e/tsconfig.json</code>),
+              reglas y formato
+            </td>
+            <td>Todo el repositorio</td>
+          </tr>
+          <tr>
+            <td>Unitario compartido</td>
+            <td>Vitest</td>
+            <td>Esquemas, geodesia, geocercas, permalinks, SDK, línea temporal</td>
+            <td>49 pruebas, 8 archivos</td>
+          </tr>
+          <tr>
+            <td>Unitario e integración de API</td>
+            <td>Vitest</td>
+            <td>
+              Normalización de proveedores, rutas, SSRF, hub WebSocket, límites, entorno
+            </td>
+            <td>97 pruebas, 18 archivos</td>
+          </tr>
+          <tr>
+            <td>Componentes web</td>
+            <td>Vitest, jsdom, Testing Library, jest-dom</td>
+            <td>Paneles, herramientas, almacenes, exportación, PWA</td>
+            <td>84 pruebas, 16 archivos</td>
+          </tr>
+          <tr>
+            <td>De extremo a extremo</td>
+            <td>Playwright (Chromium)</td>
+            <td>La compilación de producción con el BFF en modo demo</td>
+            <td>24 pruebas</td>
+          </tr>
+          <tr>
+            <td>Humo de despliegue</td>
+            <td>Docker Compose y Caddy en CI</td>
+            <td>La pila de producción real</td>
+            <td>Un guion</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        En total, <strong>230 pruebas unitarias y de integración</strong> y
+        <strong>24 E2E</strong>.
+      </p>
+      <h3>Técnicas en las pruebas unitarias</h3>
+      <ul>
+        <li>Datos de muestra y respuestas externas mal formadas, sin salir a la red.</li>
+        <li>
+          Casos límite: antimeridiano, latitudes polares, coordenadas fuera de rango,
+          topes superados.
+        </li>
+        <li>
+          Errores de las fuentes: códigos de límite, tiempos agotados y datos caducados.
+        </li>
+        <li>Consultas por rol y nombre accesible en los componentes.</li>
+      </ul>
+      <h3>Reglas de la suite E2E</h3>
+      <ul>
+        <li>
+          Toda petición externa (mapa, imágenes, relieve) se responde localmente con
+          teselas generadas por la propia suite.
+        </li>
+        <li>
+          Cada prueba con la configuración común falla ante cualquier error de página o de
+          consola, o ante una petición externa no prevista.
+        </li>
+        <li>
+          Un solo <em>worker</em>: dos mapas en paralelo sobre WebGL por software se
+          agotan entre sí.
+        </li>
+        <li>
+          SwiftShader por defecto, como en CI; <code>E2E_GPU=1</code> usa la GPU local,
+          mucho más rápida.
+        </li>
+        <li>Un reintento en CI, con traza e informe adjuntos si falla.</li>
+        <li>
+          Service Worker bloqueado salvo en la prueba sin conexión, que lo activa a
+          propósito.
+        </li>
+        <li>
+          La CSP de producción se inyecta en el navegador y se exige cero infracciones.
+        </li>
+      </ul>
+      <h3>Verificación durante las auditorías</h3>
+      <ul>
+        <li>
+          <strong>Copia limpia:</strong> se copian los archivos versionados y nuevos a
+          otra carpeta y se ejecuta instalación con <code>--frozen-lockfile</code>,
+          formato, lint, tipos, pruebas y compilación. Detecta dependencias de archivos
+          locales.
+        </li>
+        <li>
+          <strong>Reproducción real:</strong> binario oficial de Caddy para probar las
+          rutas, navegador con la red cortada y la caché vaciada, y sondas de rendimiento
+          con entradas grandes.
+        </li>
+        <li>
+          <strong>Repetición:</strong> <code>--repeat-each</code> para descubrir pruebas
+          intermitentes.
+        </li>
+      </ul>
+      <h3>Lo que no está cubierto</h3>
+      <ul>
+        <li>No se mide la cobertura de código.</li>
+        <li>Solo se prueba Chromium; Firefox y Safari quedan sin verificar.</li>
+        <li>La CI corre en Linux; Windows y macOS se prueban solo a mano, si acaso.</li>
+        <li>
+          Las pruebas automáticas no consultan las fuentes reales: un cambio en un
+          proveedor puede pasar inadvertido.
+        </li>
+        <li>No hay pruebas de carga ni auditoría automática de accesibilidad.</li>
+        <li>El TLS con un dominio real y Let's Encrypt no se ha probado.</li>
+      </ul>
+    </div>
+
+    <div class="pagina" id="s10">
+      <h2>10. Calidad, empaquetado y entrega</h2>
+      <h3>Análisis y estilo</h3>
+      <ul>
+        <li>
+          <strong>ESLint 9</strong> con configuración plana
+          (<code>eslint.config.mjs</code>): <code>typescript-eslint</code>, reglas de
+          hooks y de recarga de React, imports de tipo obligatorios y globales propios
+          para <code>sw.js</code>.
+        </li>
+        <li>
+          <strong>Prettier</strong>: comillas simples, punto y coma, coma final, 90
+          columnas.
+        </li>
+        <li>
+          <strong>Convenciones</strong>: identificadores y comentarios en inglés,
+          organización por funcionalidad, funciones de nivel superior como declaraciones.
+        </li>
+        <li>
+          <strong>Commits</strong> en formato Conventional Commits; versiones semánticas y
+          <code>CHANGELOG.md</code>.
+        </li>
+      </ul>
+      <h3>Integración continua (GitHub Actions)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Trabajo de <code>ci.yml</code></th>
+            <th>Pasos</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>verify</code></td>
+            <td>
+              Instalación congelada, formato, lint, tipos y pruebas sin compilar antes,
+              compilación
+            </td>
+          </tr>
+          <tr>
+            <td><code>e2e</code></td>
+            <td>Chromium y suite Playwright; sube informe si falla</td>
+          </tr>
+          <tr>
+            <td><code>docker</code></td>
+            <td>
+              Construye ambas imágenes, valida Compose y Caddyfile y prueba la pila:
+              cabeceras, estado, WebSocket, métricas bloqueadas y respuesta 429
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        <code>release.yml</code> se activa con etiquetas <code>v*</code>: comprueba que la
+        etiqueta coincida con la versión, repite las verificaciones y publica las imágenes
+        en GitHub Container Registry. La última etiqueta es <code>v2.0.0</code>.
+      </p>
+      <h3>Contenedores y despliegue</h3>
+      <ul>
+        <li>
+          Imágenes <strong>multietapa</strong> sobre <code>node:22-alpine</code>. La API
+          se ejecuta sin privilegios, solo con dependencias de producción (<code
+            >pnpm deploy</code
+          >) y con <code>HEALTHCHECK</code>.
+        </li>
+        <li>
+          La web se sirve con <strong>Nginx</strong> sin privilegios: archivos con hash
+          marcados como inmutables y <code>sw.js</code> sin caché.
+        </li>
+        <li>
+          <strong>Caddy 2</strong> en <code>docker-compose.prod.yml</code>: HTTPS
+          automático, cabeceras, mismo origen para <code>/api</code> y <code>/ws</code>.
+        </li>
+        <li>
+          <code>scripts/docker-up.mjs</code> arranca Docker Desktop en Windows y macOS si
+          está parado y levanta la pila.
+        </li>
+      </ul>
+    </div>
+
+    <div class="pagina" id="s11">
+      <h2>11. Metodología de trabajo</h2>
+      <p>
+        El proyecto avanzó por <strong>hitos</strong>, construidos por dos agentes de IA
+        dirigidos por una persona: <strong>Claude</strong> y <strong>Gemini</strong>. En
+        cada hito uno desarrolla y el otro audita, y los papeles se alternan.
+      </p>
+      <ol>
+        <li>Se fija el alcance y los criterios de aceptación.</li>
+        <li>
+          El desarrollador implementa y entrega con una marca en su registro (<code
+            >claude.log</code
+          >
+          o <code>gemini.log</code>).
+        </li>
+        <li>
+          El auditor verifica de forma independiente, en copia limpia, y clasifica los
+          hallazgos en bloqueantes, importantes y menores.
+        </li>
+        <li>
+          Se repiten rondas hasta la aprobación; solo entonces se sube el trabajo y se
+          comprueba la CI.
+        </li>
+      </ol>
+      <table>
+        <thead>
+          <tr>
+            <th>Hitos</th>
+            <th>Desarrolló</th>
+            <th>Auditó</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1, 2, 4, 7, 8, 10, 12.1–12.4</td>
+            <td>Gemini</td>
+            <td>Claude</td>
+          </tr>
+          <tr>
+            <td>3, 5, 6, 9, 11</td>
+            <td>Claude</td>
+            <td>Gemini</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Ejemplos de defectos que detectó la auditoría</h3>
+      <p>Todos del Hito 12, corregidos antes de aprobar:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Defecto</th>
+            <th>Efecto observado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>El adelgazamiento del historial borraba datos</td>
+            <td>La ventana de 1 h conservaba el 48 % y la de 24 h, el 2 %</td>
+          </tr>
+          <tr>
+            <td>Saneado de texto importado con coste cuadrático</td>
+            <td>Un archivo de 200 KB congelaba la página 95 s</td>
+          </tr>
+          <tr>
+            <td><code>/api/metrics</code> público a través de Caddy</td>
+            <td>Respondía 200 en lugar de 403</td>
+          </tr>
+          <tr>
+            <td>Recarga sin red tras la primera visita</td>
+            <td>Pantalla en blanco</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        La lección común: varios pasaban las pruebas existentes. Aparecieron al reproducir
+        el comportamiento real, no al leer el informe de entrega.
+      </p>
+    </div>
+
+    <div class="pagina" id="anexo">
+      <h2>Anexo. Dependencias, licencias y comandos</h2>
+      <h3>Dependencias de producción</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Paquete</th>
+            <th>Declarada</th>
+            <th>Instalada</th>
+            <th>Licencia</th>
+            <th>Dónde</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>react, react-dom</td>
+            <td>^19.1.0</td>
+            <td>19.3.1</td>
+            <td>MIT</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>zustand</td>
+            <td>^5.0.3</td>
+            <td>5.1.1</td>
+            <td>MIT</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>maplibre-gl</td>
+            <td>^5.3.0</td>
+            <td>5.24.2</td>
+            <td>BSD-3-Clause</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>suncalc</td>
+            <td>^1.9.0</td>
+            <td>1.9.0</td>
+            <td>BSD-2-Clause</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>hls.js</td>
+            <td>^1.5.20</td>
+            <td>1.7.5</td>
+            <td>Apache-2.0</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>lucide-react</td>
+            <td>^0.487.0</td>
+            <td>0.487.0</td>
+            <td>ISC</td>
+            <td>web</td>
+          </tr>
+          <tr>
+            <td>hono</td>
+            <td>^4.7.6</td>
+            <td>4.13.28</td>
+            <td>MIT</td>
+            <td>api</td>
+          </tr>
+          <tr>
+            <td>@hono/node-server</td>
+            <td>^1.14.1</td>
+            <td>1.19.20</td>
+            <td>MIT</td>
+            <td>api</td>
+          </tr>
+          <tr>
+            <td>ws</td>
+            <td>^8.18.1</td>
+            <td>8.23.4</td>
+            <td>MIT</td>
+            <td>api</td>
+          </tr>
+          <tr>
+            <td>satellite.js</td>
+            <td>^7.2.0</td>
+            <td>7.2.0</td>
+            <td>MIT</td>
+            <td>api</td>
+          </tr>
+          <tr>
+            <td>dotenv</td>
+            <td>^16.5.0</td>
+            <td>16.6.1</td>
+            <td>BSD-2-Clause</td>
+            <td>api</td>
+          </tr>
+          <tr>
+            <td>zod</td>
+            <td>^3.24.2</td>
+            <td>3.25.76</td>
+            <td>MIT</td>
+            <td>api, shared</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Dependencias de desarrollo</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Paquete</th>
+            <th>Declarada</th>
+            <th>Instalada</th>
+            <th>Licencia</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>typescript</td>
+            <td>^5.8.3</td>
+            <td>5.9.3</td>
+            <td>Apache-2.0</td>
+          </tr>
+          <tr>
+            <td>vite / @vitejs/plugin-react</td>
+            <td>^6.2.5 / ^4.3.4</td>
+            <td>6.4.6 / 4.7.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>tailwindcss, @tailwindcss/vite</td>
+            <td>^4.1.3</td>
+            <td>4.3.5</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>tsx</td>
+            <td>^4.19.3</td>
+            <td>4.23.16</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>vitest</td>
+            <td>^3.1.1</td>
+            <td>3.2.7</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>jsdom</td>
+            <td>^26.1.0</td>
+            <td>26.1.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>@testing-library/react / jest-dom</td>
+            <td>^16.3.0 / ^6.6.3</td>
+            <td>16.3.3 / 6.9.1</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>@playwright/test</td>
+            <td>^1.66.1</td>
+            <td>1.66.1</td>
+            <td>Apache-2.0</td>
+          </tr>
+          <tr>
+            <td>eslint / @eslint/js</td>
+            <td>^9.24.0</td>
+            <td>9.39.5</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>typescript-eslint</td>
+            <td>^8.29.0</td>
+            <td>8.77.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>eslint-config-prettier</td>
+            <td>^10.1.1</td>
+            <td>10.2.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>eslint-plugin-react-hooks / -refresh</td>
+            <td>^5.2.0 / ^0.4.19</td>
+            <td>5.2.0 / 0.4.26</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>prettier</td>
+            <td>^3.5.3</td>
+            <td>3.10.3</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>globals</td>
+            <td>^16.0.0</td>
+            <td>16.5.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>@types/node</td>
+            <td>^22.14.0</td>
+            <td>22.20.8</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>@types/react, @types/react-dom</td>
+            <td>^19.1.0</td>
+            <td>19.3.4, 19.3.0</td>
+            <td>MIT</td>
+          </tr>
+          <tr>
+            <td>@types/ws, @types/geojson, @types/suncalc</td>
+            <td>^8.18.1, ^7946.0.16, ^1.9.2</td>
+            <td>8.18.2, 7946.0.16, 1.9.2</td>
+            <td>MIT</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Las licencias son las de las dependencias directas; no se han revisado las
+        transitivas.
+      </p>
+      <div class="junta">
+        <h3>Comandos</h3>
+        <table>
+          <tbody>
+            <tr>
+              <td><code>pnpm dev</code></td>
+              <td>API y web en desarrollo</td>
+            </tr>
+            <tr>
+              <td>
+                <code>pnpm format:check</code>, <code>pnpm lint</code>,
+                <code>pnpm typecheck</code>
+              </td>
+              <td>Comprobaciones estáticas</td>
+            </tr>
+            <tr>
+              <td><code>pnpm test</code>, <code>pnpm test:e2e</code></td>
+              <td>Pruebas unitarias y en navegador</td>
+            </tr>
+            <tr>
+              <td><code>pnpm build</code></td>
+              <td>Compilación de producción</td>
+            </tr>
+            <tr>
+              <td><code>pnpm docker:up</code></td>
+              <td>Pila local en contenedores</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </body>
+</html>

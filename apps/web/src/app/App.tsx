@@ -10,9 +10,11 @@ import {
   Radio,
   Radar,
   Sun,
+  WifiOff,
 } from 'lucide-react';
 import { useWorkbenchStore, type WorkbenchMode } from '../store/useWorkbenchStore';
 import { useLocaleStore, useT, type MessageKey } from '../i18n/useLocaleStore';
+import { useOnlineStatus } from '../pwa/registerSw';
 import { TelemetryClient } from '../services/wsClient';
 import { GlobeViewport } from '../features/globe/GlobeViewport';
 import { CoordinateReadout } from '../features/globe/CoordinateReadout';
@@ -184,6 +186,7 @@ export function App() {
   const setShortcutsHelpOpen = useWorkbenchStore((s) => s.setShortcutsHelpOpen);
   const locale = useLocaleStore((s) => s.locale);
   const toggleLocale = useLocaleStore((s) => s.toggleLocale);
+  const isOnline = useOnlineStatus();
   const t = useT();
   const dataModeBadge = useWorkbenchStore((s) => {
     const demoCount = s.layers.filter((l) => l.health.status === 'demo').length;
@@ -298,6 +301,17 @@ export function App() {
               className="hidden rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-sky-300 sm:inline"
             >
               {t('header.demoData')}
+            </span>
+          )}
+          {!isOnline && (
+            <span
+              role="status"
+              data-testid="offline-badge"
+              title={t('header.offlineHint')}
+              className="flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-amber-200 sm:px-2"
+            >
+              <WifiOff className="h-3 w-3 shrink-0" />
+              <span className="hidden sm:inline">{t('header.offline')}</span>
             </span>
           )}
           <span

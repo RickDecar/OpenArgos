@@ -24,6 +24,12 @@ import {
 } from './security/ssrf.js';
 import { createGeocodeService, GeocodeBusyError } from './services/geocode.js';
 import { createWaybackService } from './services/wayback.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
+import {
+  buildJsonMetrics,
+  renderPrometheusMetrics,
+  verifyBearerToken,
+} from './observability/metrics.js';
 
 /** Optional runtime dependencies injectable into `createApp` for unit testing. */
 export interface CreateAppOptions {
@@ -33,6 +39,8 @@ export interface CreateAppOptions {
   mediaTimeoutMs?: number;
   waybackFetchFn?: typeof fetch;
   geocodeFetchFn?: typeof fetch;
+  getWsClientCount?: () => number;
+  now?: () => number;
 }
 
 interface CachedMedia {
@@ -148,6 +156,20 @@ export function createApp(
   const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
   const mediaMaxBytes = options.mediaMaxBytes ?? DEFAULT_MAX_MEDIA_BYTES;
   const mediaTimeoutMs = options.mediaTimeoutMs ?? DEFAULT_MEDIA_TIMEOUT_MS;
+  const now = options.now ?? (() => Date.now());
+  const startedAtMs = now();
+  const httpRequestsByClass: Record<'2xx' | '3xx' | '4xx' | '5xx', number> = {
+    '2xx': 0,
+    '3xx': 0,
+    '4xx': 0,
+    '5xx': 0,
+  };
+  const rateLimiter = createRateLimiter({
+    maxRequests: env.RATE_LIMIT_MAX,
+    windowMs: env.RATE_LIMIT_WINDOW_MS,
+    trustProxy: env.TRUST_PROXY,
+    now,
+  });
 
   app.onError((err, c) => {
     registry.getContext().logger.error('Unhandled HTTP error', {
@@ -162,9 +184,72 @@ export function createApp(
     cors({
       origin: allowedOrigins,
       allowMethods: ['GET', 'OPTIONS'],
-      exposeHeaders: ['Last-Modified', 'X-Image-Updated'],
+      exposeHeaders: [
+        'Last-Modified',
+        'X-Image-Updated',
+        'X-RateLimit-Limit',
+        'X-RateLimit-Remaining',
+        'X-RateLimit-Reset',
+        'Retry-After',
+      ],
     }),
   );
+
+  // HTTP telemetry counter & baseline security header for all API routes
+  app.use('/api/*', async (c, next) => {
+    c.header('X-Content-Type-Options', 'nosniff');
+    await next();
+    const status = c.res.status;
+    if (status >= 500) httpRequestsByClass['5xx'] += 1;
+    else if (status >= 400) httpRequestsByClass['4xx'] += 1;
+    else if (status >= 300) httpRequestsByClass['3xx'] += 1;
+    else httpRequestsByClass['2xx'] += 1;
+  });
+
+  app.use('/api/*', rateLimiter.middleware);
+
+  app.get('/api/metrics', async (c) => {
+    if (!env.METRICS_ENABLED) {
+      return c.json({ error: 'Metrics endpoint is disabled' }, 404);
+    }
+    const expectedToken = env.METRICS_TOKEN?.trim();
+    if (
+      expectedToken &&
+      !verifyBearerToken(c.req.header('authorization'), expectedToken)
+    ) {
+      c.header('WWW-Authenticate', 'Bearer realm="openargos-metrics"');
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+
+    const layers = await registry.listDescriptors();
+    const dataMode = computeDataMode(
+      env.DEMO_MODE,
+      layers.map((l) => l.health.status),
+    );
+    const rl = rateLimiter.getStats();
+    const metricsInput = {
+      startedAtMs,
+      nowMs: now(),
+      demoMode: dataMode !== 'live',
+      dataMode,
+      httpRequestsByClass,
+      rateLimitedTotal: rl.rateLimitedTotal,
+      rateLimitActiveBuckets: rl.activeBuckets,
+      wsClientsConnected: options.getWsClientCount?.() ?? 0,
+      snapshotCacheEntries: snapshotCache.size,
+      mediaCacheEntries: mediaCache.size,
+      layers,
+    };
+
+    c.header('Cache-Control', 'no-store');
+    const accept = c.req.header('accept') ?? '';
+    if (c.req.query('format') === 'json' || accept.includes('application/json')) {
+      return c.json(buildJsonMetrics(metricsInput));
+    }
+    return c.text(renderPrometheusMetrics(metricsInput), 200, {
+      'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+    });
+  });
 
   app.get('/api/wayback/releases', async (c) => c.json(await wayback.getCatalog()));
 

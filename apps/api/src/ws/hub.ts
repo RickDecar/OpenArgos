@@ -11,9 +11,13 @@ import type { ProviderRegistry } from '../providers/registry.js';
 
 interface ClientSession {
   ws: WebSocket;
+  clientIp: string;
   subscribedLayers: Set<string>;
   bbox?: BoundingBox;
   filters: Record<string, FilterValues>;
+  msgWindowStartMs: number;
+  msgCount: number;
+  rateLimitStrikes: number;
 }
 
 /** Options controlling WebSocket Hub security, compression, and limits. */
@@ -22,9 +26,35 @@ export interface TelemetryWsHubOptions {
   allowedOrigins: string[];
   maxPayloadBytes?: number;
   enableCompression?: boolean;
+  trustProxy?: boolean;
+  maxConnectionsPerIp?: number;
+  maxMessagesPerWindow?: number;
+  messageWindowMs?: number;
 }
 
 const DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024; // 64 KB
+const DEFAULT_MAX_CONNECTIONS_PER_IP = 10;
+const DEFAULT_MAX_MESSAGES_PER_WINDOW = 60;
+const DEFAULT_MESSAGE_WINDOW_MS = 10_000;
+
+function resolveWsClientIp(req: IncomingMessage, trustProxy: boolean): string {
+  if (trustProxy) {
+    const rawXff = req.headers['x-forwarded-for'];
+    const xff = Array.isArray(rawXff) ? rawXff.join(',') : rawXff;
+    if (xff) {
+      const parts = xff
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      const rightmost = parts[parts.length - 1];
+      if (rightmost) return rightmost.slice(0, 64);
+    }
+    const rawReal = req.headers['x-real-ip'];
+    const realIp = (Array.isArray(rawReal) ? rawReal[0] : rawReal)?.trim();
+    if (realIp) return realIp.slice(0, 64);
+  }
+  return req.socket?.remoteAddress?.trim().slice(0, 64) || 'direct';
+}
 
 /**
  * WebSocket telemetry hub attached to the HTTP server at `/ws`.
@@ -34,9 +64,14 @@ const DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024; // 64 KB
 export class TelemetryWsHub {
   private readonly wss: WebSocketServer;
   private readonly clients = new Set<ClientSession>();
+  private readonly connectionsByIp = new Map<string, number>();
   private readonly unsubRegistry: () => void;
   private readonly allowedOrigins: Set<string>;
   private readonly demoMode: boolean;
+  private readonly trustProxy: boolean;
+  private readonly maxConnectionsPerIp: number;
+  private readonly maxMessagesPerWindow: number;
+  private readonly messageWindowMs: number;
 
   constructor(
     server: Server,
@@ -45,6 +80,12 @@ export class TelemetryWsHub {
   ) {
     this.demoMode = options.demoMode;
     this.allowedOrigins = new Set(options.allowedOrigins);
+    this.trustProxy = options.trustProxy ?? false;
+    this.maxConnectionsPerIp =
+      options.maxConnectionsPerIp ?? DEFAULT_MAX_CONNECTIONS_PER_IP;
+    this.maxMessagesPerWindow =
+      options.maxMessagesPerWindow ?? DEFAULT_MAX_MESSAGES_PER_WINDOW;
+    this.messageWindowMs = options.messageWindowMs ?? DEFAULT_MESSAGE_WINDOW_MS;
 
     this.wss = new WebSocketServer({
       server,
@@ -65,12 +106,20 @@ export class TelemetryWsHub {
           done(false, 403, 'Forbidden Origin');
           return;
         }
+        if (this.maxConnectionsPerIp > 0) {
+          const ip = resolveWsClientIp(req, this.trustProxy);
+          const current = this.connectionsByIp.get(ip) ?? 0;
+          if (current >= this.maxConnectionsPerIp) {
+            done(false, 429, 'Too Many WebSocket Connections');
+            return;
+          }
+        }
         done(true);
       },
     });
 
-    this.wss.on('connection', (ws) => {
-      void this.handleConnection(ws);
+    this.wss.on('connection', (ws, req) => {
+      void this.handleConnection(ws, req);
     });
 
     this.unsubRegistry = this.registry.onEvent((layerId, event) => {
@@ -174,13 +223,19 @@ export class TelemetryWsHub {
     }
   }
 
-  private async handleConnection(ws: WebSocket): Promise<void> {
+  private async handleConnection(ws: WebSocket, req: IncomingMessage): Promise<void> {
+    const clientIp = resolveWsClientIp(req, this.trustProxy);
     const session: ClientSession = {
       ws,
+      clientIp,
       subscribedLayers: new Set(),
       filters: {},
+      msgWindowStartMs: Date.now(),
+      msgCount: 0,
+      rateLimitStrikes: 0,
     };
     this.clients.add(session);
+    this.connectionsByIp.set(clientIp, (this.connectionsByIp.get(clientIp) ?? 0) + 1);
 
     try {
       const layers = await this.registry.listDescriptors();
@@ -214,10 +269,35 @@ export class TelemetryWsHub {
 
     ws.on('close', () => {
       this.clients.delete(session);
+      const prev = this.connectionsByIp.get(clientIp) ?? 1;
+      if (prev <= 1) this.connectionsByIp.delete(clientIp);
+      else this.connectionsByIp.set(clientIp, prev - 1);
     });
   }
 
   private async handleMessage(session: ClientSession, raw: string): Promise<void> {
+    if (this.maxMessagesPerWindow > 0) {
+      const nowMs = Date.now();
+      if (nowMs - session.msgWindowStartMs >= this.messageWindowMs) {
+        session.msgWindowStartMs = nowMs;
+        session.msgCount = 0;
+        session.rateLimitStrikes = 0;
+      }
+      session.msgCount += 1;
+      if (session.msgCount > this.maxMessagesPerWindow) {
+        session.rateLimitStrikes += 1;
+        this.send(session.ws, {
+          type: 'error',
+          code: 'RATE_LIMITED',
+          message: 'WebSocket message rate limit exceeded',
+        });
+        if (session.rateLimitStrikes >= 5) {
+          session.ws.close(1008, 'Rate limit exceeded');
+        }
+        return;
+      }
+    }
+
     let json: unknown;
     try {
       json = JSON.parse(raw);
@@ -297,6 +377,11 @@ export class TelemetryWsHub {
     }
   }
 
+  /** Returns current number of connected WebSocket clients for observability metrics. */
+  getClientCount(): number {
+    return this.clients.size;
+  }
+
   /**
    * Immediately terminates all open WebSocket connections and closes the server
    * so HTTP `server.close()` completes without hanging on SIGTERM.
@@ -307,6 +392,7 @@ export class TelemetryWsHub {
       client.terminate();
     }
     this.clients.clear();
+    this.connectionsByIp.clear();
 
     return new Promise((resolve) => {
       this.wss.close(() => resolve());

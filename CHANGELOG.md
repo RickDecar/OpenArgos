@@ -2,6 +2,19 @@
 
 All notable changes to **OpenArgos** are documented in this file.
 
+## [2.4.0] - 2026-12-31
+
+### Added
+
+- **Production TLS Stack (`docker-compose.prod.yml`, `deploy/Caddyfile`, `apps/web/nginx.conf`):** Automatic HTTPS via Caddy v2 (`OPENARGOS_SITE`), internal Docker network isolating `api` and `web` from direct host exposure, strict security headers (HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), persistent cache volume for CelesTrak and OSM cables, same-origin `VITE_API_URL=/` and `VITE_WS_URL=/ws` routing, and external `/api/metrics` blocking by default.
+- **Configurable BFF Rate Limiting (`apps/api/src/middleware/rateLimit.ts`):** Memory-bounded per-IP fixed-window rate limiter (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `TRUST_PROXY`, max 10,000 IP buckets) with `X-RateLimit-*` and `Retry-After` headers, anti-spoofing proxy IP resolution, and health/metrics exemptions.
+- **Diagnostics & Metrics Endpoint (`GET /api/metrics`):** Zero-dependency Prometheus text exposition (`0.0.4`) and JSON diagnostics (`Accept: application/json` or `?format=json`) reporting uptime, HTTP status class & 429 counters, connected WebSocket clients, per-provider health/entity counts, cache sizes, and RSS/heap memory, with `METRICS_ENABLED` toggle and constant-time `METRICS_TOKEN` Bearer auth.
+- **Installable Offline-Ready PWA (`manifest.webmanifest`, `sw.js`, PNG icons, `registerSw.ts`):** Standards-compliant web app manifest with 192px/512px PNG & SVG icons, static app-shell Service Worker (strictly excluding `/api/*`, `/ws`, and external tile origins), and an honest `OFFLINE` / `SIN RED` status badge in the top bar.
+
+### Changed
+
+- **Overpass persistent-error backoff (`osm-submarine-cables`):** Persistent non-429 failures now apply exponential backoff capped at 30 minutes instead of retrying every 60 seconds indefinitely.
+
 ## [2.3.0] - 2026-12-30
 
 ### Added

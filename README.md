@@ -1,4 +1,4 @@
-# OpenArgos `v2.3.0`
+# OpenArgos `v2.4.0`
 
 **OpenArgos** is an open-source geospatial OSINT workbench in the browser. It unifies three core capabilities in a single tactical dark-mode interface:
 
@@ -8,7 +8,11 @@
 
 ---
 
-## Key Capabilities (v2.3.0)
+## Key Capabilities (v2.4.0)
+
+- **Production TLS Stack (`docker-compose.prod.yml` + `deploy/Caddyfile`):** Ready-to-deploy Caddy v2 reverse proxy with automatic HTTPS (`OPENARGOS_SITE`), internal-only `api`/`web` container network isolation, strict HTTP security headers (HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), same-origin `/api/*` and `/ws` routing, and external `/api/metrics` protection.
+- **Configurable BFF Rate Limiting & Diagnostics Metrics (`GET /api/metrics`):** Bounded per-IP sliding/fixed-window rate limiting (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `TRUST_PROXY` with anti-spoofing rightmost `X-Forwarded-For` handling and 10,000-bucket memory cap) plus zero-dependency Prometheus (`text/plain; version=0.0.4`) and JSON diagnostics metrics with optional constant-time Bearer token auth (`METRICS_TOKEN`).
+- **Installable Offline-Ready PWA:** Standards-compliant `manifest.webmanifest`, 192px/512px PNG + SVG icons, static app-shell Service Worker (`sw.js`, never intercepting `/api/*`, `/ws`, or third-party tiles), and an honest `OFFLINE` / `SIN RED` status indicator in the command bar.
 
 - **OpenStreetMap Submarine Cables Layer (`osm-submarine-cables`, ODbL 1.0):** Zero-key open infrastructure layer querying OpenStreetMap Overpass API on a polite 6-hour TTL with optional atomic disk cache (`OSM_CABLES_CACHE_PATH`), antimeridian-split `LineString`/`MultiLineString` rendering on the 3D globe, midpoint inspection, region/operator filters, and honest `[DEMO]` offline fixtures.
 - **Full ES/EN Layer & Filter Localization:** Complete English/Spanish translations for all 8 built-in layer names, filter labels, placeholders, `<select>` options, category headers, and health badges, with transparent fallback to descriptor strings for third-party community plugins while keeping `DEMO`/`SIMULATED` and upstream attributions intact.
@@ -83,7 +87,18 @@ docker run -d --name openargos-api -p 4000:4000 ghcr.io/rickdecar/openargos-api:
 docker run -d --name openargos-web -p 5173:8080 ghcr.io/rickdecar/openargos-web:latest
 ```
 
-> **Build-time API URLs:** `apps/web/Dockerfile` bakes `VITE_API_URL` (`http://localhost:4000`) and `VITE_WS_URL` (`ws://localhost:4000/ws`) into the static Vite bundle at build time. The prebuilt GHCR web image targets `localhost:4000`; to deploy behind another hostname or domain, rebuild `apps/web/Dockerfile` with `--build-arg VITE_API_URL=https://api.example.com --build-arg VITE_WS_URL=wss://api.example.com/ws` (and update `CORS_ORIGIN` on the API container).
+> **Build-time API URLs:** `apps/web/Dockerfile` bakes `VITE_API_URL` (`http://localhost:4000`) and `VITE_WS_URL` (`ws://localhost:4000/ws`) into the static Vite bundle at build time. The prebuilt GHCR web image targets `localhost:4000`; to deploy behind another hostname or domain, rebuild `apps/web/Dockerfile` with `--build-arg VITE_API_URL=/ --build-arg VITE_WS_URL=/ws` (same-origin reverse proxy) or use `docker-compose.prod.yml`.
+
+### Production TLS Deployment & Observability
+
+```bash
+OPENARGOS_SITE=osint.example.com CORS_ORIGIN=https://osint.example.com \
+  docker compose -f docker-compose.prod.yml up -d --build
+```
+
+- **TLS & Security Headers:** `deploy/Caddyfile` provisions automatic HTTPS (or local self-signed TLS for `localhost`), proxies `/api/*` and `/ws` to the internal `api:4000` container, and enforces HSTS, CSP, `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff`.
+- **Rate Limiting:** Configurable per-IP HTTP rate limiting (`RATE_LIMIT_MAX=240`, `RATE_LIMIT_WINDOW_MS=60000`, `TRUST_PROXY=true` reading the rightmost proxy-appended `X-Forwarded-For` hop) plus per-IP WebSocket connection and message caps.
+- **Metrics Security Notice:** `GET /api/metrics` exposes Prometheus (`text/plain; version=0.0.4`) and JSON (`?format=json`) diagnostics with zero secrets or PII. `deploy/Caddyfile` blocks `/api/metrics` externally (`403`) so metrics are scraped only inside the Docker network (`http://api:4000/api/metrics`). When running the development `docker-compose.yml` (which publishes port `4000` to the host) with `METRICS_TOKEN` empty, `/api/metrics` is directly reachable on port `4000` — set `METRICS_TOKEN=<secret>` or `METRICS_ENABLED=false` if exposing port `4000` outside localhost.
 
 ---
 
@@ -132,7 +147,7 @@ Ports 4000 and 5173 must be free (stop `pnpm dev` first). Rendering uses softwar
 - **Milestone 12.1 (v2.1.0):** Timeline & Playback — temporal window filter (`1h / 6h / 24h`), trajectory playback scrubber with bounded client history, antimeridian/gap-safe interpolation, honest coverage readout, and coherent permalink/GeoJSON/PNG playback support.
 - **Milestone 12.2 (v2.2.0):** Analyst Layer Import & Saved Sessions — 100% browser-local GeoJSON / KML / GPX import (real `DOMParser`, vertex/depth/XXE/prototype-pollution limits, zero network uploads), visually distinct local layer provenance in map/inspector/GeoJSON/PNG (preserving `DEMO` provenance), named `localStorage` sessions with Merge/Replace protection, and portable Investigation Bundle export/re-import.
 - **Milestone 12.3 (v2.3.0):** OpenStreetMap ODbL Submarine Cables Layer & Full Layer i18n — zero-key `osm-submarine-cables` open infrastructure provider (Overpass API, 6-hour TTL, optional disk cache, dynamic `LineString`/`MultiLineString` globe rendering, honest `[DEMO]` fixtures) plus complete ES/EN localization for all built-in layer names, filters, options, and categories.
-- **Milestone 12.4 (Planned — v2.4.0):** Production Hardening & Observability — `docker-compose.prod.yml` with TLS reverse proxy, configurable BFF rate limiting, diagnostics/metrics endpoint, and installable offline-ready PWA support.
+- **Milestone 12.4 (v2.4.0 — Closing Milestone):** Production Hardening, Observability & PWA — `docker-compose.prod.yml` with Caddy automatic TLS reverse proxy (`deploy/Caddyfile`), configurable memory-bounded BFF rate limiting (`RATE_LIMIT_MAX`, `TRUST_PROXY`), Prometheus/JSON diagnostics endpoint (`GET /api/metrics`, optional `METRICS_TOKEN`), and installable offline-ready PWA (`manifest.webmanifest`, `sw.js`, offline indicator).
 
 ---
 
@@ -151,8 +166,8 @@ OpenArgos is strictly built for **open-source intelligence (OSINT), journalism, 
 
 OpenArgos was directed by **RickDecar** and built through an alternating dual-agent development and peer-audit workflow:
 
-- **Gemini (Google Antigravity):** Lead developer on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), and 10 (`v1.6.0`); independent auditor on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`).
-- **Claude:** Lead developer on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`); independent auditor on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), and 10 (`v1.6.0`).
+- **Gemini (Google Antigravity):** Lead developer on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), 10 (`v1.6.0`), and 12.1–12.4 (`v2.1.0`–`v2.4.0`); independent auditor on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`).
+- **Claude:** Lead developer on Milestones 3, 5 (`v1.1.0`), 6 (`v1.2.0`), 9 (`v1.5.0`/`v1.5.1`), and 11 (`v2.0.0`); independent auditor on Milestones 1, 2, 4 (`v1.0.0`), 7 (`v1.3.0`), 8 (`v1.4.0`), 10 (`v1.6.0`), and 12.1–12.4 (`v2.1.0`–`v2.4.0`).
 
 ---
 

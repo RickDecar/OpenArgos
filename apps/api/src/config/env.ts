@@ -53,6 +53,13 @@ const envSchema = z.object({
   CAMERAS_CATALOG_PATH: z.string().optional(),
   CELESTRAK_CACHE_PATH: z.string().optional(),
   OSM_CABLES_CACHE_PATH: z.string().optional(),
+
+  // Milestone 12.4 production hardening & observability settings
+  TRUST_PROXY: strictBooleanSchema.default(false),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(0).max(100_000).default(240),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  METRICS_ENABLED: strictBooleanSchema.default(true),
+  METRICS_TOKEN: z.string().optional(),
 });
 
 /** Validated runtime configuration for the OpenArgos BFF server. */

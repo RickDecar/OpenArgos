@@ -1,0 +1,81 @@
+# OpenArgos Production Stack with Automatic TLS (Caddy), Rate Limiting & Internal Network Isolation
+# Usage:
+#   OPENARGOS_SITE=osint.example.com CORS_ORIGIN=https://osint.example.com \
+#     docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      OPENARGOS_SITE: ${OPENARGOS_SITE:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    networks:
+      - openargos_internal
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - '4000'
+    environment:
+      NODE_ENV: production
+      DEMO_MODE: ${DEMO_MODE:-false}
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://${OPENARGOS_SITE:-localhost}}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: 'true'
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      ADSB_SOURCE: ${ADSB_SOURCE:-auto}
+      ADSB_DEFAULT_BBOX: ${ADSB_DEFAULT_BBOX:-}
+      OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}
+      OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}
+      AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      CAMERAS_CATALOG_PATH: ${CAMERAS_CATALOG_PATH:-}
+      CELESTRAK_CACHE_PATH: /var/cache/openargos/celestrak.json
+      OSM_CABLES_CACHE_PATH: /var/cache/openargos/osm-cables.json
+    volumes:
+      - api_cache:/var/cache/openargos
+    networks:
+      - openargos_internal
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Same-origin routing through Caddy TLS reverse proxy (/api/* and /ws)
+        VITE_API_URL: /
+        VITE_WS_URL: /ws
+    restart: unless-stopped
+    expose:
+      - '8080'
+    networks:
+      - openargos_internal
+
+networks:
+  openargos_internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  api_cache:

@@ -407,6 +407,7 @@ export function createOsmSubmarineCablesProvider(
   let cachedFeatures: GeoEntityFeature<SubmarineCableMetadata>[] = [];
   let cacheExpiresAt = 0;
   let backoffUntilMs = 0;
+  let consecutiveFailures = 0;
   let lastSummary: { displayed: number; total: number; ways: number } | null = null;
   let lastBroadcastSignature = '';
   let lastModeDemo: boolean | null = null;
@@ -671,6 +672,7 @@ export function createOsmSubmarineCablesProvider(
       cachedFeatures = parsed.features;
       cacheExpiresAt = now() + pollIntervalMs;
       backoffUntilMs = 0;
+      consecutiveFailures = 0;
       lastSummary = {
         displayed: parsed.features.length,
         total: parsed.totalCables,
@@ -706,6 +708,15 @@ export function createOsmSubmarineCablesProvider(
         message: formatHealthMessage(status, `Upstream unavailable: ${message}`),
       };
       cacheExpiresAt = now() + Math.min(pollIntervalMs, retryDelayMs);
+      // Exponential backoff capped at 30 min for persistent non-429 failures (12.3 optional)
+      if (backoffUntilMs <= now()) {
+        consecutiveFailures += 1;
+        const expDelay = Math.min(
+          RATE_LIMIT_BACKOFF_MS,
+          defaultTransientRetryMs * Math.pow(2, consecutiveFailures - 1),
+        );
+        retryDelayMs = Math.max(retryDelayMs, expDelay);
+      }
       scheduleRetry(retryDelayMs, ctx);
       emitUpdate(false);
       return cachedFeatures;

@@ -53,7 +53,10 @@ async function main(): Promise<void> {
 
   await registry.startAll();
 
-  const app = createApp(registry, env);
+  let wsHub: TelemetryWsHub | null = null;
+  const app = createApp(registry, env, {
+    getWsClientCount: () => wsHub?.getClientCount() ?? 0,
+  });
 
   const server = serve(
     {
@@ -73,9 +76,10 @@ async function main(): Promise<void> {
   );
 
   const httpServer = server as unknown as Server;
-  const wsHub = new TelemetryWsHub(httpServer, registry, {
+  wsHub = new TelemetryWsHub(httpServer, registry, {
     demoMode: env.DEMO_MODE,
     allowedOrigins: parseAllowedOrigins(env.CORS_ORIGIN),
+    trustProxy: env.TRUST_PROXY,
   });
 
   let shuttingDown = false;

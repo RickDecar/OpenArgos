@@ -21,6 +21,9 @@ export const MESSAGES = {
     'header.demoData': 'DEMO DATA',
     'header.mixedData': 'MIXED DATA',
     'header.liveWs': 'LIVE WS',
+    'header.offline': 'OFFLINE',
+    'header.offlineHint':
+      'Browser offline: local imports, annotations, ruler, and saved sessions remain available.',
     'header.switchLanguage': 'Switch language',
     'layers.title': 'OSINT Layers',
     'layers.expand': 'Expand OSINT layers panel',
@@ -259,6 +262,9 @@ export const MESSAGES = {
     'header.demoData': 'DEMO · SIMULADO',
     'header.mixedData': 'MIXTO · DEMO',
     'header.liveWs': 'WS EN VIVO',
+    'header.offline': 'SIN RED',
+    'header.offlineHint':
+      'Navegador sin conexión: las importaciones locales, anotaciones, regla y sesiones guardadas siguen disponibles.',
     'header.switchLanguage': 'Cambiar idioma',
     'layers.title': 'Capas OSINT',
     'layers.expand': 'Expandir panel de capas OSINT',

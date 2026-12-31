@@ -114,3 +114,66 @@ jobs:
           push: false
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+      - name: Validate production Compose & Caddyfile
+        run: |
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker run --rm -e OPENARGOS_SITE=":80" \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.9-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Smoke-test production stack through Caddy (/, /api/health, /ws, /api/metrics=403, 429)
+        env:
+          OPENARGOS_SITE: ':80'
+          CORS_ORIGIN: 'http://localhost'
+          DEMO_MODE: 'true'
+          RATE_LIMIT_MAX: '5'
+          RATE_LIMIT_WINDOW_MS: '60000'
+        run: |
+          docker compose -f docker-compose.prod.yml up -d --build
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1/api/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+
+          # 1. Static web + security headers + PWA assets
+          curl -fsSI http://127.0.0.1/ | grep -iq "content-security-policy"
+          curl -fsSI http://127.0.0.1/ | grep -iq "x-content-type-options: nosniff"
+          curl -fsS http://127.0.0.1/manifest.webmanifest | grep -q "OpenArgos"
+          curl -fsS http://127.0.0.1/sw.js | grep -q "openargos-shell-"
+
+          # 2. Health OK through Caddy
+          curl -fsS http://127.0.0.1/api/health | grep -q '"status":"ok"'
+
+          # 3. /api/metrics blocked externally (403) but reachable internally on Docker network (200)
+          METRICS_PUBLIC_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/api/metrics)
+          test "$METRICS_PUBLIC_CODE" = "403"
+          docker compose -f docker-compose.prod.yml exec -T api \
+            wget -qO- http://127.0.0.1:4000/api/metrics | grep -q "openargos_info"
+
+          # 4. WebSocket /ws upgrade through Caddy returns layers:catalog
+          node -e "
+            const ws = new WebSocket('ws://127.0.0.1/ws');
+            const timer = setTimeout(() => { console.error('WS timeout'); process.exit(1); }, 10000);
+            ws.addEventListener('message', (e) => {
+              const msg = JSON.parse(String(e.data));
+              if (msg.type === 'layers:catalog' && Array.isArray(msg.layers) && msg.layers.length >= 8) {
+                clearTimeout(timer);
+                ws.close();
+                process.exit(0);
+              }
+            });
+            ws.addEventListener('error', (err) => { console.error(err); process.exit(1); });
+          "
+
+          # 5. Rate limit triggers 429 through Caddy after RATE_LIMIT_MAX=5
+          GOT_429=0
+          for i in $(seq 1 8); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/api/layers)
+            if [ "$CODE" = "429" ]; then GOT_429=1; break; fi
+          done
+          test "$GOT_429" = "1"
+
+      - name: Tear down production smoke stack
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v --remove-orphans
